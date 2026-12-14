@@ -1,0 +1,1416 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $interval, $timeout) {
+    var c = this;
+    c.tab = 'feed';
+    c.selectedSeverity = 'All';
+    c.selectedCategory = 'All';
+    c.searchQuery = '';
+    c.verifyQuery = '';
+    c.aiStep = 1;
+
+    var stepTimer = null;
+
+    function stopStepTimer() {
+        if (stepTimer) {
+            $interval.cancel(stepTimer);
+            stepTimer = null;
+        }
+    }
+
+    $scope.$on('$destroy', stopStepTimer);
+
+    c.severities = ['All', 'Critical Recall', 'High Advisory', 'Quality Notice'];
+    c.categories = ['All', 'Grains & Flours', 'Spices & Masalas', 'Edible Oils & Dairy', 'Packaged Snacks', 'Beverages & Nutrition'];
+
+    var defaultAlerts = [
+        {
+            id: 'FSSAI-DEC-142',
+            severity: 'Critical Recall',
+            category: 'Grains & Flours',
+            date: 'Dec 14, 2026',
+            authority: 'FSSAI Central Recall Division',
+            title: 'FSSAI Orders Batch Withdrawal of India Gate Pure Basmati Rice Over Fungicide Residue',
+            productScope: 'India Gate Pure Basmati Rice (Specific Tested Batch)',
+            searchTerm: 'basmati rice',
+            image: '',
+            hazard: 'Isoprothiolane Fungicide Exceeding Prescribed MRL',
+            regions: 'Delhi NCR, Haryana, Maharashtra & National Retail',
+            batchInfo: 'Specific regulatory-sampled batch under KRBL Ltd recall notice (Dec 2026)',
+            summary: 'Following regulatory sampling and referral food laboratory confirmation, FSSAI ordered KRBL Ltd to withdraw a specific non-compliant batch of India Gate Pure Basmati Rice exceeding permitted Isoprothiolane fungicide limits.',
+            healthImpact: 'Repeated dietary intake of pesticide/fungicide residues above MRL thresholds can cause hepatic stress and gastrointestinal irritation.',
+            consumerActions: [
+                'Verify the batch number and packing date on your India Gate Pure Basmati Rice bag.',
+                'Do not consume packs from the recalled batch; return unopened/opened packs to the point of sale.',
+                'Wash and soak non-recalled rice thoroughly before cooking.'
+            ]
+        },
+        {
+            id: 'FSSAI-DEC-141',
+            severity: 'Critical Recall',
+            category: 'Grains & Flours',
+            date: 'Dec 14, 2026',
+            authority: 'FSSAI Enforcement & Prosecution Cell',
+            title: 'Pre-Packed Rice Flour Batch Declared Unsafe Over Excess Chlorpyrifos Pesticide',
+            productScope: "D'Mart Premia Pre-Packed Rice Flour (Sampled Lot)",
+            searchTerm: 'rice flour',
+            image: '',
+            hazard: 'Chlorpyrifos Organophosphate Pesticide Above Limit',
+            regions: 'Maharashtra (Mumbai, Pune, Konkan) & Western Retail',
+            batchInfo: 'Sampled retail lot flagged in Dec 2026 enforcement drive',
+            summary: 'Laboratory testing of regulatory samples collected from retail premises found Chlorpyrifos pesticide residues exceeding FSSAI safety limits, prompting an unsafe declaration and prosecution sanction.',
+            healthImpact: 'Chlorpyrifos is an organophosphate insecticide; exposure above safe limits affects neurological signaling and enzyme activity.',
+            consumerActions: [
+                'Check batch codes on pre-packed rice flour packets purchased in December 2026.',
+                'Stop using affected lots immediately and request a replacement or refund at the store.',
+                'Report suspected non-compliant batches via SafeBite Complaints & Hotspots.'
+            ]
+        },
+        {
+            id: 'FSSAI-2026-129',
+            severity: 'High Advisory',
+            category: 'Spices & Masalas',
+            date: 'Nov 2026',
+            authority: 'FSSAI & FoSCoS Recall Register',
+            title: "Recall of Shalimar's Chef Coriander Powder & Compounded Masala Batches",
+            productScope: "Shalimar's Chef Coriander Powder & Mixed Masala Lots",
+            searchTerm: 'coriander powder',
+            image: '',
+            hazard: 'Pesticide & Ferbam Residues Exceeding MRL',
+            regions: 'West Bengal, Odisha, Jharkhand & Eastern Markets',
+            batchInfo: 'Specific batches listed on FoSCoS Recall Register',
+            summary: 'FSSAI ordered immediate withdrawal of sampled coriander powder and mixed spice batches after laboratory analysis detected pesticide residues beyond permissible tolerances.',
+            healthImpact: 'Chronic exposure to dithiocarbamate fungicides (Ferbam) and pesticide residues can irritate mucous membranes and affect thyroid/liver function.',
+            consumerActions: [
+                'Cross-check batch numbers on spice pouches against active FoSCoS recall notices.',
+                'Store spices in dry, sealed glass containers and avoid loose unbranded powders.'
+            ]
+        },
+        {
+            id: 'FSSAI-2026-121',
+            severity: 'High Advisory',
+            category: 'Edible Oils & Dairy',
+            date: 'Nov 2026',
+            authority: 'State Food Safety Commissionerate',
+            title: 'Batch Withdrawal of Jayshree Mustard Oil & Surveillance on Analogue Paneer',
+            productScope: 'Jayshree Mustard Oil (Flagged Batch) & Unbranded Loose Paneer',
+            searchTerm: 'mustard oil',
+            image: '',
+            hazard: 'Regulatory Composition Violation & Non-Dairy Fat Adulteration',
+            regions: 'Maharashtra, Uttar Pradesh, Rajasthan, Madhya Pradesh',
+            batchInfo: 'Specific mustard oil batch under recall; unbranded loose paneer',
+            summary: 'Enforcement drives ordered recall of a non-compliant mustard oil batch and flagged high non-conformance rates in loose paneer substituted with hydrogenated vegetable fats.',
+            healthImpact: 'Adulterated edible oils and analogue trans-fat dairy products elevate LDL cholesterol and cardiovascular strain.',
+            consumerActions: [
+                'Verify AGMARK / FSSAI license numbers and intact tamper-proof caps on mustard oil bottles.',
+                'Use the SafeBite Rapid Home Test (Iodine test) on paneer before consumption.'
+            ]
+        },
+        {
+            id: 'FSSAI-2026-114',
+            severity: 'High Advisory',
+            category: 'Packaged Snacks',
+            date: 'Oct 2026',
+            authority: 'Designated Food Safety Officer Notice',
+            title: 'Prohibited Synthetic Colour (Tartrazine) Detected in Packaged Banana Chips',
+            productScope: 'Vone Banana Chips & Artificially Coloured Fried Snacks',
+            searchTerm: 'banana chips',
+            image: '',
+            hazard: 'Undeclared / Non-Permitted Synthetic Food Colour (Tartrazine)',
+            regions: 'Kerala, Tamil Nadu, Karnataka, Andhra Pradesh',
+            batchInfo: 'Bright yellow fried snack packets lacking INS color declaration',
+            summary: 'Regulatory sampling declared sampled banana chips unsafe after testing positive for synthetic yellow dye Tartrazine in violation of food additive standards.',
+            healthImpact: 'Excess synthetic azo dyes can trigger allergic urticaria, asthma flare-ups, and hyperactivity in sensitive children.',
+            consumerActions: [
+                'Inspect snack ingredient labels for INS 102 (Tartrazine) or unapproved artificial colors.',
+                'Avoid bright neon-yellow unbranded fried chips.'
+            ]
+        },
+        {
+            id: 'FSSAI-2026-108',
+            severity: 'Quality Notice',
+            category: 'Beverages & Nutrition',
+            date: 'Oct 2026',
+            authority: 'FSSAI Labelling & Advertising Cell',
+            title: 'Show-Cause Notices on Health Drink Claims & Energy Drink Labelling Compliance',
+            productScope: 'Complan Nutrition Drink & Caffeinated Energy Beverages',
+            searchTerm: 'complan',
+            image: '',
+            hazard: 'Substantiation of Growth/Immunity Claims & Warning Font Rules',
+            regions: 'Pan-India Retail & E-Commerce',
+            batchInfo: 'Front-of-pack nutritional claim and warning label compliance review',
+            summary: 'FSSAI issued regulatory notices directing beverage and health-food brands to substantiate functional growth/memory claims and adhere strictly to mandatory high-caffeine warning label rules.',
+            healthImpact: 'Consumers may overlook high added sugar or caffeine levels when relying solely on front-pack marketing claims.',
+            consumerActions: [
+                'Scan packaged drinks in SafeBite Food Analyzer to inspect added sugar and caffeine per serving.',
+                'Follow mandatory daily serving limits printed on caffeinated beverages.'
+            ]
+        }
+    ];
+
+    c.alerts = (c.data && c.data.dbAlerts && c.data.dbAlerts.length > 0)
+        ? c.data.dbAlerts.concat(defaultAlerts)
+        : defaultAlerts;
+
+    // Fetch real product images in parallel via SafeBiteService + cache in localStorage
+    (function loadAlertImages() {
+        var cacheKey = 'sb_alert_photos_v2';
+        var cachedMap = {};
+        try {
+            cachedMap = JSON.parse(localStorage.getItem(cacheKey) || '{}') || {};
+        } catch (e) {
+            cachedMap = {};
+        }
+
+        c.alerts.forEach(function(item) {
+            if (cachedMap[item.id]) {
+                item.image = cachedMap[item.id];
+                return;
+            }
+
+            $timeout(function() {
+                if (!item.image) {
+                    item.photoTimedOut = true;
+                }
+            }, 8000);
+
+            c.server.get({
+                action: 'fetch_photo',
+                query: item.searchTerm || item.category
+            }).then(function(res) {
+                var photoUrl = (res && res.data && res.data.photoUrl) || '';
+                if (photoUrl) {
+                    item.image = photoUrl;
+                    cachedMap[item.id] = photoUrl;
+                    try {
+                        localStorage.setItem(cacheKey, JSON.stringify(cachedMap));
+                    } catch (e) {}
+                } else {
+                    item.photoTimedOut = true;
+                }
+            }, function() {
+                item.photoTimedOut = true;
+            });
+        });
+    })();
+
+    c.setTab = function(t) {
+        c.tab = t;
+        c.verifyError = '';
+    };
+
+    c.countBySeverity = function(sev) {
+        var count = 0;
+        for (var i = 0; i < c.alerts.length; i++) {
+            if (c.alerts[i].severity === sev) count++;
+        }
+        return count;
+    };
+
+    c.filteredAlerts = function() {
+        var q = String(c.searchQuery || '').toLowerCase().replace(/^\s+|\s+$/g, '');
+        var out = [];
+        for (var i = 0; i < c.alerts.length; i++) {
+            var item = c.alerts[i];
+            var sevOk = (c.selectedSeverity === 'All' || item.severity === c.selectedSeverity);
+            var catOk = (c.selectedCategory === 'All' || item.category === c.selectedCategory);
+            var textOk = !q ||
+                item.title.toLowerCase().indexOf(q) !== -1 ||
+                item.productScope.toLowerCase().indexOf(q) !== -1 ||
+                item.hazard.toLowerCase().indexOf(q) !== -1 ||
+                item.regions.toLowerCase().indexOf(q) !== -1 ||
+                item.id.toLowerCase().indexOf(q) !== -1;
+            if (sevOk && catOk && textOk) {
+                out.push(item);
+            }
+        }
+        return out;
+    };
+
+    c.openAlert = function(alertItem) {
+        c.selectedAlert = alertItem;
+    };
+
+    c.closeAlert = function() {
+        c.selectedAlert = null;
+    };
+
+    c.quickVerify = function(term) {
+        c.verifyQuery = term;
+        c.runRecallCheck();
+    };
+
+    c.runRecallCheck = function() {
+        var q = String(c.verifyQuery || '').replace(/^\s+|\s+$/g, '');
+        if (!q || c.verifying) return;
+
+        stopStepTimer();
+        c.verifying = true;
+        c.verifyResult = null;
+        c.verifyError = '';
+        c.activeVerifyLabel = q;
+        c.aiStep = 1;
+
+        stepTimer = $interval(function() {
+            if (c.aiStep < 3) {
+                c.aiStep++;
+            }
+        }, 850);
+
+        c.server.get({
+            action: 'verify_recall',
+            query: q
+        }).then(function(res) {
+            stopStepTimer();
+            c.verifying = false;
+            var r = (res && res.data && res.data.result) || {};
+            if (r.error) {
+                c.verifyError = r.error;
+                return;
+            }
+            c.verifyResult = r;
+        }, function(err) {
+            stopStepTimer();
+            c.verifying = false;
+            c.verifyError = 'Verification request failed (' + (err.status || 'Error') + ').';
+        });
+    };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.sb-page {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 32px 20px 60px 20px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #0F172A;
+}
+
+.sb-page button,
+.sb-page button:focus,
+.sb-page button:focus-visible,
+.sb-page input:focus {
+  outline: none !important;
+}
+
+.sb-section-gap {
+  margin-top: 14px;
+}
+
+/* Header &amp; Logo Lockup */
+.sb-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.sb-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.sb-hero-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1.5px solid #94A3B8;
+  background: #F5EFE6;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+}
+
+.sb-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  background: #FFFFFF;
+  border: 1.5px solid #6EE7B7;
+  color: #059669;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 13px;
+  border-radius: 999px;
+}
+
+.sb-page-title {
+  margin: 0 0 6px 0;
+  font-size: 30px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.025em;
+}
+
+.sb-page-sub {
+  margin: 0 auto;
+  max-width: 580px;
+  font-size: 14.5px;
+  color: #64748B;
+  line-height: 1.5;
+}
+
+/* 2-Column Mode Switcher */
+.sb-seg-track {
+  background: #EEF2F6;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 14px;
+  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 18px;
+}
+
+.sb-seg-card {
+  border: 1.5px solid transparent;
+  background: transparent;
+  border-radius: 10px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+  color: #475569;
+}
+
+.sb-seg-card:hover { color: #0F172A; }
+
+.sb-seg-card.is-selected {
+  background: #FFFFFF;
+  border-color: #059669;
+  color: #0F172A;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.sb-seg-ico { margin-bottom: 5px; color: #64748B; }
+.sb-seg-card.is-selected .sb-seg-ico { color: #059669; }
+.sb-seg-title { font-size: 13.5px; font-weight: 700; }
+.sb-seg-hint { font-size: 11px; color: #94A3B8; margin-top: 2px; }
+
+/* 4-Column KPI Strip */
+.sb-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 720px) { .sb-kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.sb-kpi-card {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 12px 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+}
+
+.sb-kpi-rose { border-left: 4px solid #DC2626; }
+.sb-kpi-amber { border-left: 4px solid #D97706; }
+.sb-kpi-emerald { border-left: 4px solid #059669; }
+
+.sb-kpi-lbl { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.05em; color: #64748B; }
+.sb-kpi-val { font-size: 22px; font-weight: 800; color: #0F172A; line-height: 1.2; margin: 3px 0 2px 0; }
+.sb-kpi-sub { font-size: 11px; color: #64748B; }
+
+/* Main White Card */
+.sb-main-card {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+}
+
+.sb-card-heading { margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0F172A; }
+.sb-card-desc { margin: 0 0 16px 0; font-size: 13px; color: #64748B; }
+
+.sb-input-row { display: flex; align-items: center; gap: 10px; }
+.sb-field-wrap { position: relative; flex: 1; }
+.sb-field-ico { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }
+
+.sb-field {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 40px;
+  border: 1.5px solid #94A3B8;
+  border-radius: 11px;
+  font-size: 14px;
+  color: #0F172A;
+  background: #FFFFFF;
+}
+
+.sb-field:focus {
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+}
+
+.sb-primary-btn {
+  height: 44px;
+  padding: 0 22px;
+  background-color: #059669 !important;
+  color: #FFFFFF !important;
+  border: 1.5px solid #047857 !important;
+  border-radius: 11px !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sb-primary-btn:hover:not(:disabled) { background-color: #047857 !important; }
+.sb-primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.sb-filter-rows { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.sb-pill-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.sb-filter-pill, .sb-cat-pill {
+  background: #F1F5F9;
+  border: 1.5px solid #CBD5E1;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.sb-filter-pill:hover, .sb-cat-pill:hover { border-color: #059669; color: #059669; }
+.sb-filter-pill.is-active { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
+.sb-cat-pill.is-active { background: #059669; border-color: #059669; color: #FFFFFF; }
+
+.sb-try-row { margin-top: 12px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #64748B; }
+
+.sb-code-pill {
+  background: #F1F5F9;
+  border: 1.5px solid #CBD5E1;
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.sb-code-pill:hover { background: #ECFDF5; border-color: #059669; color: #059669; }
+
+/* ============================================================
+   VISUAL ALERT CARDS WITH PRODUCT / NEWS PHOTO BANNER
+   ============================================================ */
+.sb-grid-section { margin-top: 20px; }
+.sb-grid-caption { font-size: 13.5px; font-weight: 700; color: #0F172A; margin-bottom: 12px; }
+
+.sb-alert-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 14px;
+}
+
+@media (max-width: 680px) { .sb-alert-grid { grid-template-columns: 1fr; } }
+
+.sb-alert-card {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 14px;
+  padding: 14px 15px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sb-alert-card:hover {
+  border-color: #059669;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -4px rgba(15, 23, 42, 0.09);
+}
+
+.sb-alert-media {
+  position: relative;
+  height: 140px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1.5px solid #CBD5E1;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 11px;
+}
+
+.sb-alert-photo {
+  max-height: 124px;
+  max-width: 86%;
+  object-fit: contain;
+  display: block;
+  transition: transform 0.22s ease;
+}
+
+.sb-alert-card:hover .sb-alert-photo {
+  transform: scale(1.04);
+}
+
+@keyframes sbPhotoShimmer {
+  0% { background-position: -300px 0; }
+  100% { background-position: 300px 0; }
+}
+
+.sb-alert-shimmer {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+  background-size: 600px 100%;
+  animation: sbPhotoShimmer 1.3s infinite linear;
+}
+
+.sb-alert-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(135deg, #F8FAFC 0%, #EEF2F6 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.sb-sev-overlay {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.sb-date-overlay {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.sb-sev-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #334155;
+}
+
+.sb-sev-dot { width: 6px; height: 6px; border-radius: 50%; background: #64748B; }
+.sb-sev-badge.is-critical { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+.sb-sev-badge.is-critical .sb-sev-dot { background: #DC2626; }
+.sb-sev-badge.is-high { background: #FFFBEB; border-color: #FDE68A; color: #92400E; }
+.sb-sev-badge.is-high .sb-sev-dot { background: #D97706; }
+.sb-sev-badge.is-notice { background: #F0F9FF; border-color: #BAE6FD; color: #075985; }
+.sb-sev-badge.is-notice .sb-sev-dot { background: #0284C7; }
+.sb-sev-badge.is-ok-badge { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
+.sb-sev-badge.is-ok-badge .sb-sev-dot { background: #059669; }
+
+.sb-alert-title { margin: 0 0 3px 0; font-size: 15px; font-weight: 800; color: #0F172A; line-height: 1.32; }
+.sb-alert-brand { font-size: 12px; color: #64748B; margin-bottom: 10px; }
+
+.sb-hazard-box {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  margin-bottom: 9px;
+}
+
+.sb-haz-lbl { color: #64748B; font-weight: 600; margin-right: 4px; }
+.sb-haz-val { color: #B91C1C; font-weight: 700; }
+
+.sb-region-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.sb-card-footer {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #E2E8F0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: #059669;
+}
+
+.sb-empty-state {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 22px;
+  text-align: center;
+  font-size: 13.5px;
+  color: #475569;
+}
+
+/* Report / Detail View */
+.sb-report-wrap { margin-top: 18px; }
+
+.sb-report-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.sb-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 8px;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 5px 11px;
+  cursor: pointer;
+}
+
+.sb-back-btn:hover { border-color: #059669; color: #059669; }
+
+.sb-ai-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  color: #059669;
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: 999px;
+}
+
+.sb-chip-logo { width: 15px; height: 15px; border-radius: 4px; object-fit: cover; }
+
+.sb-detail-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sb-detail-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sb-detail-thumb {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 12px;
+  padding: 4px;
+  background: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.sb-detail-badges {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.sb-id-tag {
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.sb-detail-title { margin: 0; font-size: 19px; font-weight: 800; color: #0F172A; }
+.sb-detail-sub { font-size: 13px; color: #64748B; margin-top: 3px; }
+
+.sb-summary-surface {
+  margin-top: 14px;
+  background: #F8FAFC;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 10px;
+  padding: 13px 15px;
+}
+
+.sb-summary-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #475569;
+  margin-bottom: 5px;
+}
+
+.sb-summary-text { margin: 0; font-size: 13.5px; color: #1E293B; line-height: 1.6; }
+
+.sb-meta-strip {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+@media (max-width: 680px) { .sb-meta-strip { grid-template-columns: 1fr; } }
+
+.sb-meta-item {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 9px;
+  padding: 9px 11px;
+}
+
+.sb-meta-k { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: #64748B; margin-bottom: 3px; }
+.sb-meta-v { font-size: 12.5px; font-weight: 600; color: #0F172A; }
+.sb-v-danger { color: #B91C1C; }
+
+.sb-fssai-box {
+  margin-top: 12px;
+  background: #F0FDF4;
+  border: 1px solid #A7F3D0;
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+
+.sb-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) { .sb-two-col { grid-template-columns: 1fr; } }
+
+.sb-clean-card {
+  background: #FFFFFF;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 13px;
+  padding: 16px 18px;
+}
+
+.sb-card-header-row { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+.sb-card-header-row h3 { margin: 0; font-size: 14.5px; font-weight: 700; color: #0F172A; }
+
+.sb-icon-circle { width: 26px; height: 26px; border-radius: 7px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sb-ic-rose { background: #FEF2F2; color: #DC2626; border: 1px solid #FECACA; }
+.sb-ic-emerald { background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0; }
+
+.sb-body-copy { margin: 0; font-size: 13px; color: #334155; line-height: 1.55; }
+
+.sb-action-list { display: flex; flex-direction: column; gap: 8px; }
+
+.sb-action-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13px;
+  color: #1E293B;
+  line-height: 1.48;
+}
+
+.sb-step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #059669;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.sb-clean-list { display: flex; flex-direction: column; gap: 8px; }
+.sb-list-row { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: #334155; line-height: 1.48; }
+.sb-row-dot { width: 5px; height: 5px; border-radius: 50%; background: #64748B; margin-top: 7px; flex-shrink: 0; }
+
+/* Shimmer &amp; Pre-Load Steps */
+.sb-error-banner {
+  margin-top: 16px;
+  padding: 11px 14px;
+  background: #FEF2F2;
+  border: 1.5px solid #FCA5A5;
+  color: #991B1B;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sb-emerald-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.18);
+}
+
+.sb-think-steps {
+  margin: 14px 0;
+  padding: 12px 14px;
+  background: #F8FAFC;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sb-think-row { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: #94A3B8; }
+.sb-t-dot { width: 6px; height: 6px; border-radius: 50%; background: #CBD5E1; flex-shrink: 0; }
+.sb-think-row.is-active { color: #0F172A; font-weight: 600; }
+.sb-think-row.is-active .sb-t-dot { background: #059669; }
+.sb-think-row.is-done { color: #475569; }
+.sb-think-row.is-done .sb-t-dot { background: #10B981; }
+
+@keyframes sbShimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+.sb-skel {
+  background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+  background-size: 800px 100%;
+  animation: sbShimmer 1.4s infinite linear;
+  border-radius: 8px;
+}
+
+.sb-skel-summary { height: 54px; margin-bottom: 12px; }
+.sb-skel-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.sb-skel-card-sm { height: 96px; }</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>safebite_alerts</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>SafeBite Safety Alerts</name>
+        <option_schema/>
+        <public>false</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  var portalGr = new GlideRecord('sp_portal');
+  portalGr.addQuery('url_suffix', 'safebite');
+  portalGr.setLimit(1);
+  portalGr.query();
+  if (portalGr.next()) {
+    var logoVal = portalGr.getDisplayValue('logo') || portalGr.getValue('logo') || '';
+    if (logoVal && logoVal.indexOf('.') === -1 && logoVal.indexOf('/') === -1) {
+      logoVal = logoVal + '.iix';
+    }
+    data.portalLogo = logoVal;
+    data.portalTitle = portalGr.getValue('title') || 'SafeBite';
+  } else {
+    data.portalLogo = '';
+    data.portalTitle = 'SafeBite';
+  }
+
+  // Load any custom alerts stored in scoped table if created
+  data.dbAlerts = [];
+  if (gs.tableExists('x_2352569_safebite_safety_alert')) {
+    var gr = new GlideRecord('x_2352569_safebite_safety_alert');
+    gr.orderByDesc('sys_created_on');
+    gr.setLimit(20);
+    gr.query();
+    while (gr.next()) {
+      data.dbAlerts.push({
+        id: gr.getValue('number') || gr.getUniqueValue().substring(0, 8).toUpperCase(),
+        severity: gr.getValue('severity') || 'High Advisory',
+        category: gr.getValue('category') || 'Packaged Snacks',
+        date: gr.getDisplayValue('sys_created_on').split(' ')[0],
+        authority: 'FSSAI / State Food Safety',
+        title: gr.getValue('title') || 'Food Safety Advisory',
+        productScope: gr.getValue('product_scope') || 'Commercial Food Batch',
+        searchTerm: gr.getValue('product_scope') || gr.getValue('title') || 'packaged food',
+        hazard: gr.getValue('hazard') || 'Contamination Risk',
+        regions: gr.getValue('regions') || 'Multiple States',
+        batchInfo: gr.getValue('batch_info') || 'Check label manufacturing date',
+        summary: gr.getValue('summary') || '',
+        healthImpact: gr.getValue('health_impact') || '',
+        consumerActions: ['Stop consuming the affected batch immediately.', 'Report the batch via SafeBite Complaints & Hotspots.']
+      });
+    }
+  }
+
+  if (!input || !input.action) {
+    return;
+  }
+
+  // Fetch product image via SafeBiteService (bypasses browser CSP/CORS)
+  if (input.action === 'fetch_photo') {
+    try {
+      var svcPhoto = new SafeBiteService();
+      var searchRes = svcPhoto.searchProducts(input.query);
+      var prods = (searchRes && searchRes.products) || [];
+      var foundImg = '';
+      for (var p = 0; p < prods.length; p++) {
+        var imgUrl = prods[p].image_front_small_url || prods[p].image_front_url || '';
+        if (imgUrl && imgUrl.indexOf('http') === 0) {
+          foundImg = imgUrl;
+          break;
+        }
+      }
+      data.photoUrl = foundImg;
+    } catch (e) {
+      data.photoUrl = '';
+    }
+    return;
+  }
+
+  if (input.action !== 'verify_recall') {
+    return;
+  }
+
+  try {
+    var query = String(input.query || '').trim();
+    if (!query) {
+      data.result = { error: 'Please enter a product name, brand, or 14-digit FSSAI license number.' };
+      return;
+    }
+
+    var svc = new SafeBiteService();
+    var prompt = 'Evaluate this Indian food safety / FSSAI recall or license query: "' + query + '".\n' +
+      'If it looks like a 14-digit FSSAI license number, decode its structure (1st digit = license type: 1=Central, 2=State, 3=Registration; digits 2-3 = state code; digits 4-5 = year; digits 6-8 = registering authority; digits 9-14 = maker serial) and explain how to verify it on FoSCoS (foscos.fssai.gov.in).\n' +
+      'If it is a food product or brand, evaluate known FSSAI safety advisories, common adulterants/contaminants for that category, and label checks.\n' +
+      'Return ONLY a valid JSON object (no markdown) with these exact keys:\n' +
+      '{\n' +
+      '  "subject": "Formatted product or FSSAI number title",\n' +
+      '  "alert_status": "High Caution" or "Moderate Caution" or "Standard Compliance",\n' +
+      '  "assessment": "Clear 2-3 sentence regulatory & safety summary",\n' +
+      '  "fssai_breakdown": "14-digit FSSAI license breakdown or category regulatory standard",\n' +
+      '  "known_hazards": ["Hazard 1", "Hazard 2", "Hazard 3"],\n' +
+      '  "verification_steps": ["Actionable check 1", "Actionable check 2", "Actionable check 3"]\n' +
+      '}';
+
+    data.result = svc._callGroqWithFallback([
+      { role: 'system', content: 'You are an Indian FSSAI regulatory & food recall compliance specialist. Output strictly valid JSON only.' },
+      { role: 'user', content: prompt }
+    ], false);
+  } catch (ex) {
+    data.result = { error: 'Verification error: ' + ex.message };
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 18:10:23</sys_created_on>
+        <sys_id>0a773edfc30d931000c4d8ec05013102</sys_id>
+        <sys_mod_count>2</sys_mod_count>
+        <sys_name>SafeBite Safety Alerts</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_widget_0a773edfc30d931000c4d8ec05013102</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 18:20:53</sys_updated_on>
+        <template><![CDATA[<div class="sb-page">
+  <!-- Centered Header with SafeBite Logo & Title -->
+  <div class="sb-header">
+    <div class="sb-brand-lockup">
+      <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="{{data.portalTitle}}" class="sb-hero-logo">
+      <div class="sb-eyebrow-pill">
+        <span>{{data.portalTitle}} • Safety Advisories &amp; Recalls</span>
+      </div>
+    </div>
+    <h1 class="sb-page-title">Food Safety Alerts &amp; Recalls</h1>
+    <p class="sb-page-sub">Monitor active FSSAI recalls, contamination advisories, and verify any product or 14-digit FSSAI license number.</p>
+  </div>
+
+  <!-- 2-Column Mode Switcher -->
+  <div class="sb-seg-track">
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'feed'}" ng-click="c.setTab('feed')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+      <div class="sb-seg-title">Active Safety Alerts</div>
+      <div class="sb-seg-hint">Recalls &amp; FSSAI Advisories</div>
+    </button>
+
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'verify'}" ng-click="c.setTab('verify')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>
+      </svg>
+      <div class="sb-seg-title">AI Recall &amp; FSSAI Check</div>
+      <div class="sb-seg-hint">Verify brand or license #</div>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       TAB 1: ACTIVE SAFETY ALERTS & RECALL FEED
+       ========================================================= -->
+  <div ng-if="c.tab === 'feed'">
+    <!-- 4-Column Compact KPI Strip -->
+    <div class="sb-kpi-grid" ng-if="!c.selectedAlert">
+      <div class="sb-kpi-card">
+        <span class="sb-kpi-lbl">TOTAL ADVISORIES</span>
+        <div class="sb-kpi-val">{{c.alerts.length}}</div>
+        <span class="sb-kpi-sub">Active notifications</span>
+      </div>
+      <div class="sb-kpi-card sb-kpi-rose">
+        <span class="sb-kpi-lbl">CRITICAL RECALLS</span>
+        <div class="sb-kpi-val">{{c.countBySeverity('Critical Recall')}}</div>
+        <span class="sb-kpi-sub">Immediate batch withdrawal</span>
+      </div>
+      <div class="sb-kpi-card sb-kpi-amber">
+        <span class="sb-kpi-lbl">HIGH ADVISORIES</span>
+        <div class="sb-kpi-val">{{c.countBySeverity('High Advisory')}}</div>
+        <span class="sb-kpi-sub">Unsafe sample orders</span>
+      </div>
+      <div class="sb-kpi-card sb-kpi-emerald">
+        <span class="sb-kpi-lbl">QUALITY NOTICES</span>
+        <div class="sb-kpi-val">{{c.countBySeverity('Quality Notice')}}</div>
+        <span class="sb-kpi-sub">Label &amp; claim compliance</span>
+      </div>
+    </div>
+
+    <!-- Filter & Search Bar -->
+    <div class="sb-main-card" ng-if="!c.selectedAlert">
+      <div class="sb-field-wrap">
+        <svg class="sb-field-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input type="text" class="sb-field" ng-model="c.searchQuery" placeholder="Search by brand, contaminant, state, or alert ID (e.g., Basmati Rice, Pesticide, Mustard Oil, Maharashtra)...">
+      </div>
+
+      <div class="sb-filter-rows">
+        <div class="sb-pill-group">
+          <button type="button"
+                  class="sb-filter-pill"
+                  ng-repeat="sev in c.severities"
+                  ng-class="{'is-active': c.selectedSeverity === sev}"
+                  ng-click="c.selectedSeverity = sev">
+            {{sev}}
+          </button>
+        </div>
+
+        <div class="sb-pill-group">
+          <button type="button"
+                  class="sb-cat-pill"
+                  ng-repeat="cat in c.categories"
+                  ng-class="{'is-active': c.selectedCategory === cat}"
+                  ng-click="c.selectedCategory = cat">
+            {{cat}}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Visual Alert Cards Grid -->
+    <div class="sb-grid-section" ng-if="!c.selectedAlert">
+      <div class="sb-grid-caption">{{c.filteredAlerts().length}} safety advisories matching filters — select to view action steps:</div>
+
+      <div class="sb-alert-grid">
+        <div class="sb-alert-card" ng-repeat="a in c.filteredAlerts() track by a.id" ng-click="c.openAlert(a)">
+          <div>
+            <!-- Top Product / News Visual Banner -->
+            <div class="sb-alert-media">
+              <img ng-if="a.image && !a.imgFailed"
+                   ng-src="{{a.image}}"
+                   alt="{{a.title}}"
+                   referrerpolicy="no-referrer"
+                   class="sb-alert-photo"
+                   onerror="var s=angular.element(this).scope(); if(s && s.a){s.a.imgFailed=true; s.$applyAsync();}">
+
+              <div ng-if="!a.image && !a.photoTimedOut && !a.imgFailed" class="sb-alert-shimmer"></div>
+
+              <div ng-if="a.imgFailed || (!a.image && a.photoTimedOut)" class="sb-alert-fallback">
+                <span>{{a.category}}</span>
+              </div>
+
+              <span class="sb-sev-badge sb-sev-overlay"
+                    ng-class="{'is-critical': a.severity === 'Critical Recall', 'is-high': a.severity === 'High Advisory', 'is-notice': a.severity === 'Quality Notice'}">
+                <span class="sb-sev-dot"></span>
+                {{a.severity}}
+              </span>
+
+              <span class="sb-date-overlay">{{a.id}} • {{a.date}}</span>
+            </div>
+
+            <h3 class="sb-alert-title">{{a.title}}</h3>
+            <div class="sb-alert-brand">{{a.productScope}}</div>
+
+            <div class="sb-hazard-box">
+              <span class="sb-haz-lbl">Detected Hazard:</span>
+              <span class="sb-haz-val">{{a.hazard}}</span>
+            </div>
+
+            <div class="sb-region-row">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+              </svg>
+              <span>{{a.regions}}</span>
+            </div>
+          </div>
+
+          <div class="sb-card-footer">
+            <span>View Recall &amp; Consumer Steps</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-empty-state" ng-if="c.filteredAlerts().length === 0">
+        No active alerts match your current search or filter criteria.
+      </div>
+    </div>
+
+    <!-- =========================================================
+         FULL ALERT DETAIL & CONSUMER ACTION REPORT
+         ========================================================= -->
+    <div ng-if="c.selectedAlert" class="sb-report-wrap">
+      <div class="sb-report-nav">
+        <button type="button" class="sb-back-btn" ng-click="c.closeAlert()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+          <span>Back to all alerts</span>
+        </button>
+
+        <div class="sb-ai-chip">
+          <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="" class="sb-chip-logo">
+          <span>{{c.selectedAlert.authority}}</span>
+        </div>
+      </div>
+
+      <div class="sb-main-card">
+        <div class="sb-detail-top">
+          <div class="sb-detail-hero-left">
+            <img ng-if="c.selectedAlert.image && !c.selectedAlert.imgFailed"
+                 ng-src="{{c.selectedAlert.image}}"
+                 alt="{{c.selectedAlert.title}}"
+                 referrerpolicy="no-referrer"
+                 class="sb-detail-thumb">
+            <div>
+              <div class="sb-detail-badges">
+                <span class="sb-sev-badge"
+                      ng-class="{'is-critical': c.selectedAlert.severity === 'Critical Recall', 'is-high': c.selectedAlert.severity === 'High Advisory', 'is-notice': c.selectedAlert.severity === 'Quality Notice'}">
+                  <span class="sb-sev-dot"></span>
+                  {{c.selectedAlert.severity}}
+                </span>
+                <span class="sb-id-tag">{{c.selectedAlert.id}}</span>
+                <span class="sb-id-tag">Issued: {{c.selectedAlert.date}}</span>
+              </div>
+              <h2 class="sb-detail-title">{{c.selectedAlert.title}}</h2>
+              <div class="sb-detail-sub">{{c.selectedAlert.productScope}}</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sb-summary-surface">
+          <div class="sb-summary-kicker">Regulatory Summary &amp; Laboratory Findings</div>
+          <p class="sb-summary-text">{{c.selectedAlert.summary}}</p>
+        </div>
+
+        <div class="sb-meta-strip">
+          <div class="sb-meta-item">
+            <span class="sb-meta-k">PRIMARY CONTAMINANT / ISSUE</span>
+            <span class="sb-meta-v sb-v-danger">{{c.selectedAlert.hazard}}</span>
+          </div>
+          <div class="sb-meta-item">
+            <span class="sb-meta-k">AFFECTED REGIONS</span>
+            <span class="sb-meta-v">{{c.selectedAlert.regions}}</span>
+          </div>
+          <div class="sb-meta-item">
+            <span class="sb-meta-k">BATCH / LOT IDENTIFIERS</span>
+            <span class="sb-meta-v">{{c.selectedAlert.batchInfo}}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-two-col sb-section-gap">
+        <div class="sb-clean-card">
+          <div class="sb-card-header-row">
+            <div class="sb-icon-circle sb-ic-rose">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <h3>Potential Health Risks</h3>
+          </div>
+          <p class="sb-body-copy">{{c.selectedAlert.healthImpact}}</p>
+        </div>
+
+        <div class="sb-clean-card">
+          <div class="sb-card-header-row">
+            <div class="sb-icon-circle sb-ic-emerald">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <h3>Recommended Consumer Actions</h3>
+          </div>
+          <div class="sb-action-list">
+            <div class="sb-action-row" ng-repeat="step in c.selectedAlert.consumerActions track by $index">
+              <span class="sb-step-num">{{$index + 1}}</span>
+              <span>{{step}}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TAB 2: AI RECALL & 14-DIGIT FSSAI LICENSE VERIFIER
+       ========================================================= -->
+  <div ng-if="c.tab === 'verify'">
+    <div class="sb-main-card">
+      <h2 class="sb-card-heading">Product Recall &amp; FSSAI License Check</h2>
+      <p class="sb-card-desc">Enter a packaged food brand, product name, or 14-digit FSSAI license number to check safety advisories and regulatory compliance.</p>
+
+      <div class="sb-input-row">
+        <div class="sb-field-wrap">
+          <svg class="sb-field-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          </svg>
+          <input type="text"
+                 class="sb-field"
+                 ng-model="c.verifyQuery"
+                 placeholder="e.g. 10012022000145 or Basmati Rice / Coriander Powder..."
+                 ng-keypress="$event.keyCode === 13 && c.runRecallCheck()">
+        </div>
+        <button type="button" class="sb-primary-btn" ng-click="c.runRecallCheck()" ng-disabled="c.verifying || !c.verifyQuery">
+          Verify Safety
+        </button>
+      </div>
+
+      <div class="sb-try-row">
+        <span>Try</span>
+        <button type="button" class="sb-code-pill" ng-click="c.quickVerify('10012022000145')">10012022000145 (FSSAI #)</button>
+        <button type="button" class="sb-code-pill" ng-click="c.quickVerify('Packaged Basmati Rice')">Basmati Rice</button>
+        <button type="button" class="sb-code-pill" ng-click="c.quickVerify('Coriander & Mixed Masala Powder')">Coriander &amp; Masala</button>
+      </div>
+    </div>
+
+    <div class="sb-error-banner" ng-if="c.verifyError">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      <span>{{c.verifyError}}</span>
+    </div>
+
+    <!-- Pre-Load Thinking Steps & Shimmer -->
+    <div ng-if="c.verifying" class="sb-report-wrap">
+      <div class="sb-main-card">
+        <div class="sb-ai-chip" style="margin-bottom: 12px;">
+          <span class="sb-emerald-dot"></span>
+          <span>{{data.portalTitle}} Regulatory AI is checking...</span>
+        </div>
+        <h2 class="sb-detail-title">{{c.activeVerifyLabel}}</h2>
+
+        <div class="sb-think-steps">
+          <div class="sb-think-row" ng-class="{'is-active': c.aiStep === 1, 'is-done': c.aiStep > 1}">
+            <span class="sb-t-dot"></span>
+            <span>Validating FSSAI license structure / product category classification</span>
+          </div>
+          <div class="sb-think-row" ng-class="{'is-active': c.aiStep === 2, 'is-done': c.aiStep > 2}">
+            <span class="sb-t-dot"></span>
+            <span>Cross-referencing FSSAI recalls, pesticide/fungicide limits &amp; prohibited additives</span>
+          </div>
+          <div class="sb-think-row" ng-class="{'is-active': c.aiStep >= 3}">
+            <span class="sb-t-dot"></span>
+            <span>Compiling verification checklist &amp; consumer safety precautions</span>
+          </div>
+        </div>
+
+        <div class="sb-skel sb-skel-summary"></div>
+        <div class="sb-skel-2col">
+          <div class="sb-skel sb-skel-card-sm"></div>
+          <div class="sb-skel sb-skel-card-sm"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI Verification Result -->
+    <div ng-if="!c.verifying && c.verifyResult" class="sb-report-wrap">
+      <div class="sb-main-card">
+        <div class="sb-detail-top">
+          <div>
+            <div class="sb-ai-chip" style="margin-bottom: 8px;">
+              <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="" class="sb-chip-logo">
+              <span>{{data.portalTitle}} Safety &amp; Compliance Check</span>
+            </div>
+            <h2 class="sb-detail-title">{{c.verifyResult.subject || c.activeVerifyLabel}}</h2>
+          </div>
+
+          <span class="sb-sev-badge"
+                ng-class="{'is-critical': c.verifyResult.alert_status === 'High Caution', 'is-high': c.verifyResult.alert_status === 'Moderate Caution', 'is-ok-badge': c.verifyResult.alert_status === 'Standard Compliance'}">
+            <span class="sb-sev-dot"></span>
+            {{c.verifyResult.alert_status || 'Checked'}}
+          </span>
+        </div>
+
+        <div class="sb-summary-surface">
+          <div class="sb-summary-kicker">Regulatory &amp; Safety Assessment</div>
+          <p class="sb-summary-text">{{c.verifyResult.assessment}}</p>
+        </div>
+
+        <div class="sb-fssai-box" ng-if="c.verifyResult.fssai_breakdown">
+          <div class="sb-meta-k">FSSAI LICENSE / CATEGORY DETAILS</div>
+          <div class="sb-meta-v">{{c.verifyResult.fssai_breakdown}}</div>
+        </div>
+      </div>
+
+      <div class="sb-two-col sb-section-gap">
+        <div class="sb-clean-card">
+          <div class="sb-card-header-row">
+            <div class="sb-icon-circle sb-ic-rose">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            </div>
+            <h3>Known Category Hazards to Watch</h3>
+          </div>
+          <div class="sb-clean-list">
+            <div class="sb-list-row" ng-repeat="h in c.verifyResult.known_hazards track by $index">
+              <span class="sb-row-dot"></span>
+              <span>{{h}}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sb-clean-card">
+          <div class="sb-card-header-row">
+            <div class="sb-icon-circle sb-ic-emerald">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <h3>Packaging &amp; Label Verification Steps</h3>
+          </div>
+          <div class="sb-action-list">
+            <div class="sb-action-row" ng-repeat="v in c.verifyResult.verification_steps track by $index">
+              <span class="sb-step-num">{{$index + 1}}</span>
+              <span>{{v}}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>
