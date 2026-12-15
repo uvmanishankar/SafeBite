@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_documentation element="official_user" label="Official User" language="en" table="x_2352569_safebite_jurisdict">
+        <sys_documentation action="INSERT_OR_UPDATE">
+            <element>official_user</element>
+            <help/>
+            <hint/>
+            <label>Official User</label>
+            <language>en</language>
+            <name>x_2352569_safebite_jurisdict</name>
+            <plural>Official Users</plural>
+            <sys_class_name>sys_documentation</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:23:42</sys_created_on>
+            <sys_id>49fec82ef7694f3fb6719db2e9661dd9</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>Official User</sys_name>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_documentation_x_2352569_safebite_jurisdict_official_user_en</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:23:42</sys_updated_on>
+            <url/>
+            <url_target/>
+        </sys_documentation>
+    </sys_documentation>
+</record_update>

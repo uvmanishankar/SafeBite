@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_ui_section caption="SafeBite Jurisdiction" section_id="189d6e15c209490783270735034d1d6b" sys_domain="global" table="x_2352569_safebite_jurisdict" version="3" view="">
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.begin_split</element>
+            <position>0</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>f2ce80d81f9d427aa48930001a1bb613</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type>.begin_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>jurisdiction_name</element>
+            <position>1</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>27c2ea1ecb984ddfa003ab2e419a3a75</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>city</element>
+            <position>2</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>974f62a5c2e1452c86df1b2767eab8c3</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>state</element>
+            <position>3</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>828d2fa277534f76a9f40ad4bdfa640e</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>latitude</element>
+            <position>4</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>f603ece4ae3d4bb6b3366e4e75f0309d</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.split</element>
+            <position>5</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>25ea4cb2e04348379ea23449b8943484</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type>.split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>official_name</element>
+            <position>6</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>fdaa6514100f46289214fd0de7d68217</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>official_email</element>
+            <position>7</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>fa274ca5b4ef41c48f5659fdde13833a</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>official_user</element>
+            <position>8</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>d5de885e239446c89bb707fb3a38c0df</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>longitude</element>
+            <position>9</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>337acc8c7ddf417abc442ebb54b68844</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.end_split</element>
+            <position>10</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>ee8468aef8bb46b4b753f9d9883dfb54</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type>.end_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>pin_codes</element>
+            <position>11</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_id>3745cb2a60104306a017447d78e92935</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_section action="INSERT_OR_UPDATE">
+            <caption>SafeBite Jurisdiction</caption>
+            <header>false</header>
+            <name>x_2352569_safebite_jurisdict</name>
+            <roles/>
+            <sys_class_name>sys_ui_section</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:00</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_id>189d6e15c209490783270735034d1d6b</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>x_2352569_safebite_jurisdict</sys_name>
+            <sys_overrides/>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_ui_section_189d6e15c209490783270735034d1d6b</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:00</sys_updated_on>
+            <sys_user/>
+            <title>false</title>
+            <view display_value="Default view" name="NULL">Default view</view>
+            <view_name/>
+        </sys_ui_section>
+    </sys_ui_section>
+</record_update>
