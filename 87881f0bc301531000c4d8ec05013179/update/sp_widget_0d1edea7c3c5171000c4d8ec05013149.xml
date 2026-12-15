@@ -1,0 +1,2079 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $timeout, $sce) {
+    var c = this;
+    c.tab = 'raise';
+    c.cameraOpen = false;
+    c.geoPermState = 'checking';
+    c.mapLayer = 'all';
+    c.mapSearchQuery = '';
+    c.mapZoom = 13;
+    c.hotspots = [];
+    c.labPins = [];
+    c.officePins = [];
+    c.allMapPins = [];
+    c.mapCenter = { lat: 0, lon: 0, city: '', state: '' };
+    var activeStream = null;
+
+    c.otpState = {
+        sending: false,
+        verifying: false,
+        sent: false,
+        verified: false,
+        challengeId: '',
+        enteredCode: '',
+        maskedPhone: '',
+        demoOtp: '',
+        error: ''
+    };
+
+    function buildPinExternalUrl(pin) {
+        var lat = parseFloat(pin.lat);
+        var lon = parseFloat(pin.lon);
+        pin.externalMapUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + lat.toFixed(5) + ',' + lon.toFixed(5);
+    }
+
+    // Build Multi-Pin Mapbox Static Images API URL (@2x Retina) + OSM fallback if token missing
+    function updateMapViewport() {
+        var centerPin = c.activePin;
+        if (!centerPin) return;
+
+        var cLat = parseFloat(centerPin.lat);
+        var cLon = parseFloat(centerPin.lon);
+
+        if (c.data && c.data.hasMapbox && c.data.mapboxToken) {
+            var overlays = [];
+            var visiblePins = c.filteredPins();
+
+            // Plot up to 14 surrounding pins first (smaller size)
+            for (var i = 0; i < visiblePins.length && overlays.length < 14; i++) {
+                var p = visiblePins[i];
+                if (p.uid === centerPin.uid) continue;
+                var pLat = parseFloat(p.lat);
+                var pLon = parseFloat(p.lon);
+                if (isNaN(pLat) || isNaN(pLon)) continue;
+
+                var markerSpec = 'pin-s-h+dc2626';
+                if (p.layer === 'lab') markerSpec = 'pin-s-l+0284c7';
+                else if (p.layer === 'fssai') markerSpec = 'pin-s-f+059669';
+
+                overlays.push(markerSpec + '(' + pLon.toFixed(5) + ',' + pLat.toFixed(5) + ')');
+            }
+
+            // Plot user's live GPS star pin if available
+            var uLat = parseFloat(c.mapCenter.lat);
+            var uLon = parseFloat(c.mapCenter.lon);
+            if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0) {
+                overlays.push('pin-s-star+0f172a(' + uLon.toFixed(5) + ',' + uLat.toFixed(5) + ')');
+            }
+
+            // Plot the active selected pin LAST so it renders on top (large size)
+            var activeSpec = 'pin-l-h+dc2626';
+            if (centerPin.layer === 'lab') activeSpec = 'pin-l-l+0284c7';
+            else if (centerPin.layer === 'fssai') activeSpec = 'pin-l-f+059669';
+            overlays.push(activeSpec + '(' + cLon.toFixed(5) + ',' + cLat.toFixed(5) + ')');
+
+            var overlayStr = overlays.join(',');
+            c.mapboxStaticUrl = 'https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/' +
+                overlayStr + '/' + cLon.toFixed(5) + ',' + cLat.toFixed(5) + ',' + c.mapZoom + ',0/840x320@2x?access_token=' +
+                encodeURIComponent(c.data.mapboxToken);
+        } else {
+            var delta = 0.035;
+            var bbox = [
+                (cLon - delta).toFixed(4),
+                (cLat - delta).toFixed(4),
+                (cLon + delta).toFixed(4),
+                (cLat + delta).toFixed(4)
+            ].join('%2C');
+            var embed = 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox +
+                '&layer=mapnik&marker=' + cLat.toFixed(4) + '%2C' + cLon.toFixed(4);
+            c.osmFallbackUrl = $sce.trustAsResourceUrl(embed);
+        }
+    }
+
+    c.zoomIn = function() {
+        if (c.mapZoom < 17) {
+            c.mapZoom++;
+            updateMapViewport();
+        }
+    };
+
+    c.zoomOut = function() {
+        if (c.mapZoom > 9) {
+            c.mapZoom--;
+            updateMapViewport();
+        }
+    };
+
+    c.focusPin = function(pin) {
+        if (!pin) return;
+        buildPinExternalUrl(pin);
+        c.activePin = pin;
+        updateMapViewport();
+    };
+
+    c.setMapLayer = function(layerName) {
+        c.mapLayer = layerName;
+        var list = c.filteredPins();
+        if (list.length > 0) {
+            c.focusPin(list[0]);
+        } else {
+            updateMapViewport();
+        }
+    };
+
+    c.filteredPins = function() {
+        if (c.mapLayer === 'all') return c.allMapPins;
+        var out = [];
+        for (var i = 0; i < c.allMapPins.length; i++) {
+            if (c.allMapPins[i].layer === c.mapLayer) {
+                out.push(c.allMapPins[i]);
+            }
+        }
+        return out;
+    };
+
+    function rebuildAllPins() {
+        c.allMapPins = [].concat(c.hotspots, c.labPins, c.officePins);
+        for (var i = 0; i < c.allMapPins.length; i++) {
+            buildPinExternalUrl(c.allMapPins[i]);
+        }
+        var currentList = c.filteredPins();
+        if (currentList.length > 0) {
+            c.focusPin(currentList[0]);
+        } else if (c.mapCenter.lat && c.mapCenter.lon) {
+            var selfPin = {
+                uid: 'USER-LOC',
+                layer: 'fssai',
+                badgeType: 'fssai',
+                badgeLabel: 'Your Live Location',
+                title: c.mapCenter.city || 'Current GPS Area',
+                subtitle: c.mapCenter.lat + '° N, ' + c.mapCenter.lon + '° E',
+                lat: c.mapCenter.lat,
+                lon: c.mapCenter.lon,
+                distanceKm: 0
+            };
+            c.focusPin(selfPin);
+        }
+    }
+
+    function loadDynamicHotspotsAndFacilities(lat, lon, city, state) {
+        c.loadingMapData = true;
+        c.server.get({
+            action: 'fetch_live_hotspots',
+            lat: lat,
+            lon: lon,
+            city: city,
+            state: state
+        }).then(function(res) {
+            c.loadingMapData = false;
+            var payload = (res && res.data && res.data.mapPayload) || {};
+            c.hotspots = payload.hotspots || [];
+            var facs = payload.facilities || [];
+            c.labPins = [];
+            c.officePins = [];
+            for (var i = 0; i < facs.length; i++) {
+                if (facs[i].layer === 'fssai') {
+                    c.officePins.push(facs[i]);
+                } else {
+                    c.labPins.push(facs[i]);
+                }
+            }
+            rebuildAllPins();
+        }, function() {
+            c.loadingMapData = false;
+        });
+    }
+
+    c.refreshLiveArea = function() {
+        if (!navigator.geolocation) return;
+        c.loadingMapData = true;
+        navigator.geolocation.getCurrentPosition(function(pos) {
+            var latStr = pos.coords.latitude.toFixed(5);
+            var lonStr = pos.coords.longitude.toFixed(5);
+            c.mapCenter.lat = latStr;
+            c.mapCenter.lon = lonStr;
+
+            c.server.get({
+                action: 'reverse_geocode',
+                lat: latStr,
+                lon: lonStr
+            }).then(function(res) {
+                var g = (res && res.data && res.data.geoRes) || {};
+                c.mapCenter.city = g.city || c.form.city || '';
+                c.mapCenter.state = g.state || '';
+                loadDynamicHotspotsAndFacilities(latStr, lonStr, c.mapCenter.city, c.mapCenter.state);
+            }, function() {
+                loadDynamicHotspotsAndFacilities(latStr, lonStr, c.form.city || '', '');
+            });
+        }, function() {
+            $scope.$applyAsync(function() {
+                c.loadingMapData = false;
+            });
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    };
+
+    c.searchMapFacilities = function() {
+        var q = String(c.mapSearchQuery || '').trim();
+        if (!q) return;
+        c.searchingMap = true;
+        c.server.get({
+            action: 'search_map_facilities',
+            query: q,
+            lat: c.mapCenter.lat || c.form.latitude,
+            lon: c.mapCenter.lon || c.form.longitude,
+            city: c.mapCenter.city || c.form.city,
+            state: c.mapCenter.state
+        }).then(function(res) {
+            c.searchingMap = false;
+            var found = (res && res.data && res.data.searchPins) || [];
+            if (found.length > 0) {
+                for (var i = 0; i < found.length; i++) {
+                    if (found[i].layer === 'fssai') {
+                        c.officePins.unshift(found[i]);
+                    } else {
+                        c.labPins.unshift(found[i]);
+                    }
+                }
+                c.mapLayer = 'all';
+                rebuildAllPins();
+                c.focusPin(found[0]);
+            }
+        }, function() {
+            c.searchingMap = false;
+        });
+    };
+
+    function getDeviceFingerprint() {
+        var raw = [
+            navigator.userAgent || '',
+            screen.width + 'x' + screen.height,
+            new Date().getTimezoneOffset()
+        ].join('|');
+        var hash = 0;
+        for (var i = 0; i < raw.length; i++) {
+            hash = ((hash << 5) - hash) + raw.charCodeAt(i);
+            hash |= 0;
+        }
+        return 'DEV-' + Math.abs(hash).toString(16).toUpperCase();
+    }
+
+    function computeImageDhash(img) {
+        var canvas = document.createElement('canvas');
+        canvas.width = 9;
+        canvas.height = 8;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, 9, 8);
+        var pixels = ctx.getImageData(0, 0, 9, 8).data;
+        var bits = '';
+        for (var y = 0; y < 8; y++) {
+            for (var x = 0; x < 8; x++) {
+                var idx1 = (y * 9 + x) * 4;
+                var idx2 = (y * 9 + x + 1) * 4;
+                var gray1 = (pixels[idx1] * 0.299) + (pixels[idx1 + 1] * 0.587) + (pixels[idx1 + 2] * 0.114);
+                var gray2 = (pixels[idx2] * 0.299) + (pixels[idx2 + 1] * 0.587) + (pixels[idx2 + 2] * 0.114);
+                bits += (gray1 > gray2) ? '1' : '0';
+            }
+        }
+        var hex = '';
+        for (var b = 0; b < 64; b += 4) {
+            hex += parseInt(bits.substr(b, 4), 2).toString(16);
+        }
+        return hex.toUpperCase();
+    }
+
+    c.form = {
+        consumerPhone: '',
+        consumerEmail: (c.data && c.data.currentUserEmail) || '',
+        category: 'Restaurant / Hotel Food',
+        productOrVendor: '',
+        shortDescription: '',
+        description: '',
+        city: '',
+        pinCode: '',
+        latitude: 0,
+        longitude: 0,
+        coordsDisplay: '',
+        photoDataUrl: '',
+        captureSource: '',
+        imageDhash: '',
+        deviceFingerprint: getDeviceFingerprint()
+    };
+
+    c.setTab = function(t) {
+        c.tab = t;
+        c.formError = '';
+        c.trackError = '';
+        if (t === 'raise' && !c.form.latitude) {
+            c.detectGps(true);
+        }
+        if (t === 'hotspots') {
+            if (c.form.latitude && c.form.longitude && c.allMapPins.length === 0) {
+                c.mapCenter.lat = c.form.latitude;
+                c.mapCenter.lon = c.form.longitude;
+                c.mapCenter.city = c.form.city;
+                loadDynamicHotspotsAndFacilities(c.form.latitude, c.form.longitude, c.form.city, c.mapCenter.state);
+            } else if (c.allMapPins.length === 0) {
+                c.refreshLiveArea();
+            }
+        }
+    };
+
+    c.requestOtp = function() {
+        c.otpState.sending = true;
+        c.otpState.error = '';
+        c.server.get({
+            action: 'send_otp',
+            phone: c.form.consumerPhone
+        }).then(function(res) {
+            c.otpState.sending = false;
+            var r = (res && res.data && res.data.otpRes) || {};
+            if (!r.ok) {
+                c.otpState.error = r.error || 'Failed to send OTP.';
+                return;
+            }
+            c.otpState.sent = true;
+            c.otpState.challengeId = r.challengeId;
+            c.otpState.maskedPhone = r.maskedPhone;
+            c.otpState.demoOtp = r.demoOtp || '';
+        }, function() {
+            c.otpState.sending = false;
+            c.otpState.error = 'Unable to reach OTP service.';
+        });
+    };
+
+    c.confirmOtp = function() {
+        c.otpState.verifying = true;
+        c.otpState.error = '';
+        c.server.get({
+            action: 'verify_otp',
+            challengeId: c.otpState.challengeId,
+            phone: c.form.consumerPhone,
+            code: c.otpState.enteredCode
+        }).then(function(res) {
+            c.otpState.verifying = false;
+            var r = (res && res.data && res.data.otpVerifyRes) || {};
+            if (!r.ok) {
+                c.otpState.error = r.error || 'OTP verification failed.';
+                return;
+            }
+            c.otpState.verified = true;
+            c.otpState.maskedPhone = r.maskedPhone;
+            c.otpState.demoOtp = '';
+        }, function() {
+            c.otpState.verifying = false;
+            c.otpState.error = 'Unable to verify OTP right now.';
+        });
+    };
+
+    c.resetOtp = function() {
+        c.otpState = {
+            sending: false,
+            verifying: false,
+            sent: false,
+            verified: false,
+            challengeId: '',
+            enteredCode: '',
+            maskedPhone: '',
+            demoOtp: '',
+            error: ''
+        };
+    };
+
+    c.stageIndex = function(stage) {
+        var map = {
+            'submitted': 1,
+            'digitally_verified': 2,
+            'authority_inspecting': 3,
+            'violation_confirmed': 4,
+            'unsubstantiated': 4,
+            'fabricated': 4
+        };
+        return map[stage] || 1;
+    };
+
+    function refreshGeoPermissionState() {
+        if (navigator.permissions && navigator.permissions.query) {
+            navigator.permissions.query({ name: 'geolocation' }).then(function(perm) {
+                $scope.$applyAsync(function() {
+                    c.geoPermState = perm.state;
+                });
+                perm.onchange = function() {
+                    $scope.$applyAsync(function() {
+                        c.geoPermState = perm.state;
+                    });
+                };
+            }).catch(function() {
+                $scope.$applyAsync(function() {
+                    c.geoPermState = 'prompt';
+                });
+            });
+        } else {
+            c.geoPermState = 'prompt';
+        }
+    }
+
+    c.detectGps = function(isAuto) {
+        c.geoBlockedHelp = '';
+        if (!isAuto) {
+            c.formError = '';
+        }
+
+        if (window.self !== window.top) {
+            c.geoPermState = 'blocked-iframe';
+            c.geoBlockedHelp = 'Opened inside an embedded iframe (such as Service Portal Designer), which blocks browser GPS prompts. Open /safebite?id=safebite_complaints directly in a browser tab.';
+            return;
+        }
+
+        if (!navigator.geolocation) {
+            c.geoPermState = 'unsupported';
+            c.geoBlockedHelp = 'Geolocation is not supported by this browser.';
+            return;
+        }
+
+        c.locating = true;
+        c.geoStatus = 'Requesting live GPS location from your browser...';
+
+        navigator.geolocation.getCurrentPosition(function(pos) {
+            var latStr = pos.coords.latitude.toFixed(5);
+            var lonStr = pos.coords.longitude.toFixed(5);
+
+            $scope.$applyAsync(function() {
+                c.geoPermState = 'granted';
+                c.form.latitude = latStr;
+                c.form.longitude = lonStr;
+                c.form.coordsDisplay = latStr + ', ' + lonStr + ' (Live GPS Verified)';
+                c.mapCenter.lat = latStr;
+                c.mapCenter.lon = lonStr;
+                c.geoStatus = 'GPS locked (' + latStr + ', ' + lonStr + '). Resolving City/District & Pin Code...';
+            });
+
+            c.server.get({
+                action: 'reverse_geocode',
+                lat: latStr,
+                lon: lonStr
+            }).then(function(res) {
+                $scope.$applyAsync(function() {
+                    c.locating = false;
+                    var g = (res && res.data && res.data.geoRes) || {};
+                    if (g.ok) {
+                        if (g.city) {
+                            c.form.city = g.city;
+                            c.mapCenter.city = g.city;
+                        }
+                        if (g.state) c.mapCenter.state = g.state;
+                        if (g.pinCode) c.form.pinCode = g.pinCode;
+                        c.geoStatus = '✓ Live GPS verified — City/District and Pin Code auto-filled.';
+                    } else {
+                        c.geoStatus = 'GPS coordinates locked. Please verify City/District and Pin Code below.';
+                    }
+                });
+            }, function() {
+                $scope.$applyAsync(function() {
+                    c.locating = false;
+                    c.geoStatus = 'GPS coordinates locked. Please enter City/District and Pin Code below.';
+                });
+            });
+        }, function(err) {
+            $scope.$applyAsync(function() {
+                c.locating = false;
+                c.geoStatus = '';
+                if (err && err.code === 1) {
+                    c.geoPermState = 'denied';
+                    c.geoBlockedHelp = 'Location access is blocked in your browser site settings. Click the lock/tune icon next to the URL bar, set Location to Allow, and click Capture Live GPS.';
+                } else {
+                    c.geoBlockedHelp = 'Unable to acquire live GPS signal (' + (err && err.message ? err.message : 'Timeout') + '). Ensure device Location Services are turned on and retry.';
+                }
+            });
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    };
+
+    refreshGeoPermissionState();
+    $timeout(function() {
+        if (c.data && c.data.isLoggedIn && c.tab === 'raise') {
+            c.detectGps(true);
+        }
+    }, 300);
+
+    function processLiveCameraImage(dataUrl) {
+        var img = new Image();
+        img.onload = function() {
+            var dhash = computeImageDhash(img);
+            var canvas = document.createElement('canvas');
+            var maxDim = 800;
+            var w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+                else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            $scope.$applyAsync(function() {
+                c.form.photoDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                c.form.captureSource = 'live_camera';
+                c.form.imageDhash = dhash;
+            });
+        };
+        img.src = dataUrl;
+    }
+
+    c.openCamera = function() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            c.formError = 'Live camera API is unavailable in this browser.';
+            return;
+        }
+        c.cameraOpen = true;
+        c.formError = '';
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function(stream) {
+            $scope.$applyAsync(function() {
+                activeStream = stream;
+                $timeout(function() {
+                    var v = document.getElementById('sb-comp-video');
+                    if (v) { v.srcObject = stream; v.play(); }
+                }, 50);
+            });
+        }).catch(function() {
+            $scope.$applyAsync(function() {
+                c.cameraOpen = false;
+                c.formError = 'Camera access denied. Click the lock/tune icon next to the URL bar and allow Camera access.';
+            });
+        });
+    };
+
+    c.closeCamera = function() {
+        if (activeStream) {
+            activeStream.getTracks().forEach(function(tr) { tr.stop(); });
+            activeStream = null;
+        }
+        c.cameraOpen = false;
+    };
+
+    $scope.$on('$destroy', c.closeCamera);
+
+    c.snapPhoto = function() {
+        var v = document.getElementById('sb-comp-video');
+        if (!v || !v.videoWidth) return;
+        var canvas = document.createElement('canvas');
+        canvas.width = v.videoWidth;
+        canvas.height = v.videoHeight;
+        canvas.getContext('2d').drawImage(v, 0, 0);
+        var url = canvas.toDataURL('image/jpeg', 0.85);
+        c.closeCamera();
+        processLiveCameraImage(url);
+    };
+
+    c.clearPhoto = function() {
+        c.form.photoDataUrl = '';
+        c.form.imageDhash = '';
+        c.form.captureSource = '';
+    };
+
+    c.submitComplaint = function() {
+        if (!c.otpState.verified) {
+            c.formError = 'Please complete mobile OTP verification first.';
+            return;
+        }
+        if (!c.form.consumerEmail || c.form.consumerEmail.indexOf('@') === -1) {
+            c.formError = 'Please enter a valid Gmail / email address.';
+            return;
+        }
+        if (!c.form.productOrVendor || !c.form.shortDescription || !c.form.city || !c.form.pinCode) {
+            c.formError = 'Please complete establishment details, City/District, and Pin Code.';
+            return;
+        }
+        if (!c.form.latitude || !c.form.longitude) {
+            c.formError = 'Please capture Live GPS coordinates before submitting.';
+            return;
+        }
+        if (c.form.captureSource !== 'live_camera' || !c.form.photoDataUrl) {
+            c.formError = 'Please capture a live photo using the in-app camera.';
+            return;
+        }
+
+        c.submitting = true;
+        c.formError = '';
+        c.server.get({ action: 'create_complaint', form: c.form }).then(function(res) {
+            c.submitting = false;
+            if (res.data && res.data.error) {
+                c.formError = res.data.error;
+                return;
+            }
+            c.createdTicket = res.data.created;
+        }, function() {
+            c.submitting = false;
+            c.formError = 'Submission failed. Please check your connection and try again.';
+        });
+    };
+
+    c.resetForm = function() {
+        c.createdTicket = null;
+        c.clearPhoto();
+        c.form.productOrVendor = '';
+        c.form.shortDescription = '';
+        c.form.description = '';
+    };
+
+    c.openTrackTicket = function(num) {
+        c.tab = 'track';
+        c.trackNumber = num;
+        c.lookupTicket();
+    };
+
+    c.lookupTicket = function() {
+        if (!c.trackNumber) return;
+        c.trackError = '';
+        c.server.get({ action: 'lookup_ticket', number: c.trackNumber }).then(function(res) {
+            if (res.data && res.data.error) {
+                c.trackError = res.data.error;
+                c.trackedIncident = null;
+                return;
+            }
+            c.trackedIncident = res.data.incident;
+        }, function() {
+            c.trackError = 'Unable to retrieve complaint details.';
+        });
+    };
+
+    c.sendReply = function() {
+        if (!c.consumerReply || !c.trackedIncident) return;
+        c.server.get({
+            action: 'consumer_reply',
+            number: c.trackedIncident.number,
+            message: c.consumerReply
+        }).then(function(res) {
+            c.consumerReply = '';
+            if (res.data && res.data.incident) {
+                c.trackedIncident = res.data.incident;
+            }
+        });
+    };
+
+    c.openInspectionCase = function(ic) {
+        c.activeCase = ic;
+        c.checklist = {
+            locationConfirmed: true,
+            issueObserved: false,
+            storageChecked: true,
+            sampleTested: false
+        };
+        c.inspectionOutcome = 'unsubstantiated';
+        c.officerNotes = '';
+    };
+
+    c.submitOfficerReport = function() {
+        if (!c.activeCase || !c.officerNotes) return;
+        c.savingInspection = true;
+        c.server.get({
+            action: 'submit_inspection',
+            sys_id: c.activeCase.sys_id,
+            outcome: c.inspectionOutcome,
+            checklist: c.checklist,
+            notes: c.officerNotes
+        }).then(function() {
+            c.savingInspection = false;
+            c.activeCase = null;
+            c.server.update();
+        }, function() {
+            c.savingInspection = false;
+        });
+    };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.sb-page { width: 100%; max-width: 880px; margin: 0 auto; padding: 32px 20px 60px 20px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0F172A; }
+.sb-page button:focus, .sb-page input:focus, .sb-page select:focus, .sb-page textarea:focus { outline: none !important; }
+.sb-section-gap { margin-top: 16px; }
+.sb-header { text-align: center; margin-bottom: 24px; }
+.sb-brand-lockup { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.sb-hero-logo { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; border: 1.5px solid #94A3B8; background: #F5EFE6; }
+.sb-eyebrow-pill { display: inline-flex; align-items: center; background: #FFFFFF; border: 1.5px solid #6EE7B7; color: #059669; font-size: 12px; font-weight: 600; padding: 5px 13px; border-radius: 999px; }
+.sb-page-title { margin: 0 0 6px 0; font-size: 30px; font-weight: 800; color: #0F172A; letter-spacing: -0.025em; }
+.sb-page-sub { margin: 0 auto; max-width: 620px; font-size: 14.5px; color: #64748B; line-height: 1.5; }
+
+.sb-seg-track { background: #EEF2F6; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 5px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 18px; }
+.sb-seg-track.is-4col { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 720px) { .sb-seg-track, .sb-seg-track.is-4col { grid-template-columns: 1fr 1fr; } }
+.sb-seg-card { border: 1.5px solid transparent; background: transparent; border-radius: 10px; padding: 11px 8px; display: flex; flex-direction: column; align-items: center; cursor: pointer; color: #475569; }
+.sb-seg-card.is-selected { background: #FFFFFF; border-color: #059669; color: #0F172A; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }
+.sb-seg-ico { margin-bottom: 4px; color: #64748B; }
+.sb-seg-card.is-selected .sb-seg-ico { color: #059669; }
+.sb-seg-title { font-size: 13px; font-weight: 700; }
+.sb-seg-hint { font-size: 10.5px; color: #94A3B8; margin-top: 2px; }
+
+.sb-main-card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 20px 22px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); }
+.sb-card-heading { margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0F172A; }
+.sb-card-desc { margin: 0 0 16px 0; font-size: 13px; color: #64748B; }
+
+.sb-auth-strip { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9px; padding: 8px 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; flex-wrap: wrap; gap: 8px; }
+.sb-trust-tag { background: #ECFDF5; border: 1px solid #6EE7B7; color: #059669; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+
+.sb-otp-panel { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px 16px; }
+.sb-otp-panel.is-verified { background: #F0FDF4; border-color: #6EE7B7; }
+.sb-otp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.sb-otp-title { font-size: 13.5px; font-weight: 700; color: #0F172A; }
+.sb-otp-sub { font-size: 12px; color: #64748B; margin-top: 2px; }
+.sb-verified-pill { background: #059669; color: #FFFFFF; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.sb-otp-controls { margin-top: 11px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sb-phone-wrap { position: relative; flex: 1; min-width: 210px; }
+.sb-prefix { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 13.5px; font-weight: 700; color: #475569; }
+.sb-phone-input { padding-left: 44px !important; }
+.sb-otp-verify-row { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sb-otp-code-input { max-width: 180px; font-weight: 700; letter-spacing: 0.14em; text-align: center; }
+.sb-demo-otp-hint { margin-top: 9px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12px; padding: 6px 10px; border-radius: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sb-demo-code { font-family: monospace; font-size: 13.5px; letter-spacing: 0.12em; background: #FFFFFF; padding: 1px 6px; border-radius: 4px; border: 1px solid #FCD34D; }
+.sb-auto-fill-btn { background: #FFFFFF; border: 1px solid #D97706; color: #92400E; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+.sb-otp-err { margin-top: 8px; font-size: 12px; font-weight: 600; color: #B91C1C; }
+
+.sb-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
+.sb-span-2 { grid-column: span 2; }
+@media (max-width: 640px) { .sb-form-grid { grid-template-columns: 1fr; } .sb-span-2 { grid-column: span 1; } }
+.sb-form-group { display: flex; flex-direction: column; gap: 5px; }
+.sb-lbl { font-size: 12px; font-weight: 700; color: #334155; }
+.sb-field-hint { margin: 0; font-size: 12px; color: #64748B; }
+.sb-gps-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sb-perm-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; text-transform: capitalize; }
+.sb-perm-pill.is-granted { background: #ECFDF5; border-color: #6EE7B7; color: #059669; }
+.sb-perm-pill.is-denied { background: #FEF2F2; border-color: #FECACA; color: #B91C1C; }
+.sb-gps-note { font-size: 12px; font-weight: 600; color: #059669; margin-top: 2px; }
+.sb-input, .sb-textarea { width: 100%; padding: 9px 12px; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13.5px; color: #0F172A; background: #FFFFFF; }
+.sb-input:focus, .sb-textarea:focus { border-color: #059669; }
+.sb-gps-row, .sb-cam-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.sb-cam-frame { margin-top: 10px; max-width: 420px; border: 2px solid #059669; border-radius: 16px; overflow: hidden; background: #0F172A; }
+.sb-cam-video { width: 100%; display: block; }
+.sb-cam-bar { padding: 10px; background: #F8FAFC; display: flex; justify-content: center; gap: 8px; }
+
+.sb-preview-box { margin-top: 10px; display: flex; align-items: center; gap: 12px; background: #F0FDF4; border: 1.5px solid #6EE7B7; border-radius: 11px; padding: 10px; }
+.sb-preview-img { width: 68px; height: 68px; border-radius: 8px; object-fit: cover; border: 1px solid #CBD5E1; }
+.sb-preview-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.sb-link-danger { background: none; border: none; padding: 0; color: #DC2626; font-weight: 600; cursor: pointer; text-align: left; }
+
+.sb-submit-row { margin-top: 16px; display: flex; justify-content: flex-end; }
+.sb-primary-btn { height: 40px; padding: 0 18px; background: #059669; color: #FFFFFF; border: 1.5px solid #047857; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sb-primary-btn:hover:not(:disabled) { background: #047857; }
+.sb-primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.sb-secondary-btn { height: 40px; padding: 0 14px; background: #F8FAFC; color: #0F172A; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sb-secondary-btn:hover { border-color: #059669; color: #059669; }
+
+.sb-receipt-card { background: #F0FDF4; border: 1.5px solid #6EE7B7; border-radius: 14px; padding: 20px 22px; }
+.sb-receipt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sb-ok-pill { background: #059669; color: #FFFFFF; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+.sb-ticket-num { font-size: 15px; font-weight: 800; color: #065F46; }
+.sb-receipt-title { margin: 0 0 6px 0; font-size: 18px; font-weight: 800; }
+.sb-receipt-desc { margin: 0 0 14px 0; font-size: 13.5px; color: #1E293B; line-height: 1.5; }
+.sb-receipt-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.sb-input-row { display: flex; gap: 10px; }
+.sb-field-wrap { position: relative; flex: 1; }
+.sb-field-ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }
+.sb-field { width: 100%; height: 40px; padding: 0 14px 0 38px; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13.5px; }
+.sb-try-row { margin-top: 10px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #64748B; }
+.sb-code-pill { background: #F1F5F9; border: 1.5px solid #CBD5E1; color: #334155; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 6px; cursor: pointer; }
+
+.sb-ticket-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.sb-id-tag { background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-right: 6px; }
+.sb-ticket-title { margin: 7px 0 3px 0; font-size: 17px; font-weight: 800; }
+.sb-ticket-meta { font-size: 12.5px; color: #475569; }
+.sb-state-badge { background: #ECFDF5; border: 1.5px solid #6EE7B7; color: #065F46; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
+
+.sb-4stage-grid { margin: 16px 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-width: 680px) { .sb-4stage-grid { grid-template-columns: 1fr 1fr; } }
+.sb-stage-card { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #64748B; }
+.sb-stage-card.is-active { background: #ECFDF5; border-color: #059669; color: #0F172A; }
+.sb-st-num { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #059669; }
+
+.sb-comm-box { border: 1.5px solid #CBD5E1; border-radius: 12px; overflow: hidden; margin-top: 12px; }
+.sb-comm-hdr { background: #F8FAFC; padding: 9px 14px; font-size: 12px; font-weight: 700; border-bottom: 1px solid #CBD5E1; }
+.sb-comm-list { padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
+.sb-comm-item { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 11px; font-size: 12.5px; }
+.sb-comm-item.is-official { background: #F0FDF4; border-color: #A7F3D0; }
+.sb-comm-meta { font-size: 11px; color: #64748B; margin-bottom: 2px; }
+.sb-reply-row { padding: 9px 12px; background: #F8FAFC; border-top: 1px solid #CBD5E1; display: flex; gap: 8px; }
+
+/* Mapbox Container, Facility Search &amp; Dynamic Hotspots */
+.sb-privacy-banner { background: #F0FDF4; border: 1.5px solid #6EE7B7; color: #065F46; border-radius: 12px; padding: 12px 15px; font-size: 12.5px; line-height: 1.5; }
+.sb-loc-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+.sb-map-search-box { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #E2E8F0; }
+.sb-search-row { display: flex; gap: 8px; align-items: center; }
+.sb-layer-chips { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 7px; }
+.sb-layer-chip { display: inline-flex; align-items: center; gap: 6px; background: #F8FAFC; border: 1.5px solid #CBD5E1; color: #334155; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+.sb-layer-chip.is-active { background: #059669; border-color: #059669; color: #FFFFFF; }
+
+.sb-map-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.sb-map-title { margin: 6px 0 2px 0; font-size: 17px; font-weight: 800; color: #0F172A; }
+.sb-map-sub { font-size: 12px; color: #64748B; }
+
+.sb-mp-dot { width: 8px; height: 8px; border-radius: 50%; background: #D97706; }
+.sb-mp-dot.is-verified_hotspot, .sb-mp-dot.is-online_hotspot { background: #DC2626; }
+.sb-mp-dot.is-lab { background: #0284C7; }
+.sb-mp-dot.is-fssai { background: #059669; }
+
+.sb-map-frame { position: relative; width: 100%; height: 340px; border: 1.5px solid #CBD5E1; border-radius: 12px; overflow: hidden; background: #EEF2F6; }
+.sb-mapbox-gl-div { width: 100%; height: 100%; }
+.sb-mapbox-static-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sb-map-overlay-chip { position: absolute; bottom: 10px; left: 10px; z-index: 5; background: rgba(255, 255, 255, 0.96); border: 1.5px solid #CBD5E1; border-radius: 999px; padding: 5px 12px; font-size: 11.5px; font-weight: 700; color: #0F172A; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }
+
+/* Custom Mapbox GL Marker Pins */
+.sb-mb-marker {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 3px solid #FFFFFF;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 800;
+}
+.sb-mb-marker.is-hotspot { background: #DC2626; }
+.sb-mb-marker.is-lab { background: #0284C7; }
+.sb-mb-marker.is-fssai { background: #059669; }
+
+.sb-pin-strip { margin-top: 14px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-height: 280px; overflow-y: auto; }
+@media (max-width: 680px) { .sb-pin-strip { grid-template-columns: 1fr; } }
+.sb-pin-item { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
+.sb-pin-item:hover, .sb-pin-item.is-selected { background: #FFFFFF; border-color: #059669; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.08); }
+.sb-pin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.sb-pin-dist { font-size: 11px; font-weight: 700; color: #059669; }
+.sb-pin-name { font-size: 13.5px; font-weight: 700; color: #0F172A; }
+.sb-pin-addr { font-size: 12px; color: #475569; margin-top: 2px; }
+.sb-pin-source { font-size: 11px; color: #64748B; margin-top: 3px; font-style: italic; }
+
+.sb-grid-caption { font-size: 13.5px; font-weight: 700; color: #0F172A; margin-bottom: 10px; }
+.sb-hotspot-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+@media (max-width: 680px) { .sb-hotspot-grid { grid-template-columns: 1fr; } }
+.sb-hotspot-card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 13px; padding: 15px 16px; cursor: pointer; transition: border-color 0.16s ease, box-shadow 0.16s ease; }
+.sb-hotspot-card:hover, .sb-hotspot-card.is-selected { border-color: #059669; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.1); }
+.sb-alert-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.sb-hs-badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
+.sb-hs-badge.is-verified_hotspot, .sb-hs-badge.is-online_hotspot { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
+.sb-hs-badge.is-lab { background: #F0F9FF; border-color: #BAE6FD; color: #075985; }
+.sb-hs-badge.is-fssai { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
+.sb-alert-title { margin: 0 0 4px 0; font-size: 15px; font-weight: 800; }
+.sb-hs-desc { font-size: 12.5px; color: #475569; margin: 0 0 10px 0; line-height: 1.45; }
+.sb-dual-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sb-ds-box { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px; }
+.sb-ds-verified { background: #FEF2F2; border-color: #FECACA; }
+.sb-ds-lbl { display: block; font-size: 9.5px; font-weight: 700; color: #64748B; }
+.sb-ds-val { font-size: 16px; font-weight: 800; color: #0F172A; }
+.sb-ds-val-sm { font-size: 12px; font-weight: 700; color: #0F172A; }
+.sb-empty-box { margin-top: 12px; padding: 18px; text-align: center; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; font-size: 13px; color: #64748B; }
+
+.sb-case-list { display: flex; flex-direction: column; gap: 12px; }
+.sb-case-card { border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px; background: #F8FAFC; }
+.sb-risk-pill { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+.sb-risk-pill.is-medium { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
+.sb-risk-pill.is-high { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
+.sb-flag-box { margin-top: 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 9px 12px; font-size: 12px; color: #991B1B; }
+.sb-flag-box ul { margin: 4px 0 0 18px; padding: 0; }
+.sb-checklist { display: flex; flex-direction: column; gap: 8px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px; }
+.sb-chk-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }
+.sb-error-banner { margin-top: 12px; padding: 10px 14px; background: #FEF2F2; border: 1.5px solid #FCA5A5; color: #991B1B; border-radius: 10px; font-size: 13px; }</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>safebite_complaints</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>SafeBite Complaints &amp; Hotspots</name>
+        <option_schema/>
+        <public>false</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  var portalGr = new GlideRecord('sp_portal');
+  portalGr.addQuery('url_suffix', 'safebite');
+  portalGr.setLimit(1);
+  portalGr.query();
+  if (portalGr.next()) {
+    var logoVal = portalGr.getDisplayValue('logo') || portalGr.getValue('logo') || '';
+    if (logoVal && logoVal.indexOf('.') === -1 && logoVal.indexOf('/') === -1) {
+      logoVal = logoVal + '.iix';
+    }
+    data.portalLogo = logoVal;
+    data.portalTitle = portalGr.getValue('title') || 'SafeBite';
+  }
+
+  var mapboxToken = String(gs.getProperty('x_2352569_safebite.mapbox_token', '')).trim();
+  data.mapboxToken = mapboxToken;
+  data.isLoggedIn = gs.isLoggedIn();
+  data.currentUserName = gs.getUserDisplayName();
+  data.currentUserEmail = gs.getUser().getEmail() || '';
+  data.isOfficial = gs.hasRole('admin') || gs.hasRole('x_2352569_safebite.official');
+
+  function calcDistanceKm(lat1, lon1, lat2, lon2) {
+    var la1 = parseFloat(lat1), lo1 = parseFloat(lon1), la2 = parseFloat(lat2), lo2 = parseFloat(lon2);
+    if (isNaN(la1) || isNaN(lo1) || isNaN(la2) || isNaN(lo2) || (la1 === 0 && lo1 === 0) || (la2 === 0 && lo2 === 0)) {
+      return -1;
+    }
+    var R = 6371.0;
+    var dLat = (la2 - la1) * Math.PI / 180.0;
+    var dLon = (lo2 - lo1) * Math.PI / 180.0;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(la1 * Math.PI / 180.0) * Math.cos(la2 * Math.PI / 180.0) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round((R * c) * 10) / 10;
+  }
+
+  function decodeXmlEntities(str) {
+    return String(str || '')
+      .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  // Forward geocode via Mapbox Geocoding v6
+  function mapboxForwardPlace(placeQuery, nearLat, nearLon) {
+    if (!mapboxToken) return null;
+    try {
+      var rm = new sn_ws.RESTMessageV2();
+      var url = 'https://api.mapbox.com/search/geocode/v6/forward?q=' + encodeURIComponent(placeQuery) +
+        '&country=in&limit=1&access_token=' + encodeURIComponent(mapboxToken);
+      if (nearLat && nearLon) {
+        url += '&proximity=' + nearLon + ',' + nearLat;
+      }
+      rm.setEndpoint(url);
+      rm.setHttpMethod('GET');
+      rm.setHttpTimeout(5000);
+      var res = rm.execute();
+      if (res.getStatusCode() === 200) {
+        var body = JSON.parse(res.getBody());
+        var feats = body.features || [];
+        if (feats.length > 0 && feats[0].geometry && feats[0].geometry.coordinates) {
+          var coords = feats[0].geometry.coordinates;
+          var props = feats[0].properties || {};
+          return {
+            lon: parseFloat(coords[0]),
+            lat: parseFloat(coords[1]),
+            name: String(props.name || placeQuery),
+            fullAddress: String(props.full_address || props.place_formatted || '')
+          };
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // Scrape recent & past online food safety alerts/raids for the user's region
+  function fetchWebScrapedHotspots(cityName, stateName, userLat, userLon) {
+    var articles = [];
+    var regionTerm = (cityName || stateName || 'India').split(',')[0].trim();
+    var stateTerm = String(stateName || '').trim();
+
+    var serperKey = gs.getProperty('x_2352569_safebite.serper_api_key', '');
+    if (serperKey) {
+      try {
+        var rmSerp = new sn_ws.RESTMessageV2();
+        rmSerp.setEndpoint('https://google.serper.dev/news');
+        rmSerp.setHttpMethod('POST');
+        rmSerp.setRequestHeader('X-API-KEY', serperKey);
+        rmSerp.setRequestHeader('Content-Type', 'application/json');
+        rmSerp.setRequestBody(JSON.stringify({
+          q: 'FSSAI OR "food safety" OR adulteration raid ' + regionTerm + ' ' + stateTerm,
+          gl: 'in',
+          num: 8
+        }));
+        rmSerp.setHttpTimeout(5000);
+        var resSerp = rmSerp.execute();
+        if (resSerp.getStatusCode() === 200) {
+          var serpBody = JSON.parse(resSerp.getBody());
+          var newsArr = serpBody.news || [];
+          for (var s = 0; s < newsArr.length && articles.length < 6; s++) {
+            articles.push({
+              title: String(newsArr[s].title || ''),
+              date: String(newsArr[s].date || 'Recent'),
+              source: String(newsArr[s].source || 'Web News'),
+              timeframe: 'Recent Activity'
+            });
+          }
+        }
+      } catch (eSerp) {}
+    }
+
+    if (articles.length === 0) {
+      var queries = [
+        { q: '(FSSAI OR "food safety" OR adulteration OR raid) ' + regionTerm + ' when:30d', tf: 'Recent Activity (30d)' },
+        { q: '(FSSAI OR "food safety" OR adulteration) ' + (stateTerm || regionTerm) + ' when:1y', tf: 'Past Enforcement Record' }
+      ];
+
+      for (var qIdx = 0; qIdx < queries.length && articles.length < 6; qIdx++) {
+        try {
+          var rmRss = new sn_ws.RESTMessageV2();
+          var rssUrl = 'https://news.google.com/rss/search?q=' + encodeURIComponent(queries[qIdx].q) + '&hl=en-IN&gl=IN&ceid=IN:en';
+          rmRss.setEndpoint(rssUrl);
+          rmRss.setHttpMethod('GET');
+          rmRss.setHttpTimeout(5000);
+          var resRss = rmRss.execute();
+          if (resRss.getStatusCode() === 200) {
+            var xml = String(resRss.getBody() || '');
+            var itemMatches = xml.match(/<item>[\s\S]*?<\/item>/g) || [];
+            for (var m = 0; m < itemMatches.length && articles.length < 6; m++) {
+              var block = itemMatches[m];
+              var tMatch = block.match(/<title>([\s\S]*?)<\/title>/);
+              var pMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/);
+              var sMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
+              var cleanTitle = tMatch ? decodeXmlEntities(tMatch[1]) : '';
+              if (cleanTitle) {
+                articles.push({
+                  title: cleanTitle,
+                  date: pMatch ? decodeXmlEntities(pMatch[1]).substring(0, 16) : '',
+                  source: sMatch ? decodeXmlEntities(sMatch[1]) : 'News Feed',
+                  timeframe: queries[qIdx].tf
+                });
+              }
+            }
+          }
+        } catch (eRss) {}
+      }
+    }
+
+    var results = [];
+    for (var i = 0; i < articles.length && results.length < 4; i++) {
+      var art = articles[i];
+      var angle = (i + 1) * 1.35;
+      var pinLat = (parseFloat(userLat) || 13.63) + (0.014 * Math.cos(angle));
+      var pinLon = (parseFloat(userLon) || 79.42) + (0.014 * Math.sin(angle));
+
+      results.push({
+        uid: 'WEB-' + i + '-' + new Date().getTime(),
+        layer: 'hotspot',
+        badgeType: 'online_hotspot',
+        badgeLabel: 'Online Enforcement Alert',
+        title: art.title.length > 85 ? art.title.substring(0, 82) + '...' : art.title,
+        subtitle: regionTerm + (stateTerm ? ', ' + stateTerm : '') + ' • ' + art.source + (art.date ? ' (' + art.date + ')' : ''),
+        sourceLabel: 'Scraped Online News • ' + art.timeframe,
+        timeframe: art.timeframe,
+        originType: 'Web News / FSSAI Raid',
+        reportedCount: 1,
+        confirmedCount: 1,
+        summaryText: art.title,
+        lat: pinLat.toFixed(5),
+        lon: pinLon.toFixed(5),
+        distanceKm: calcDistanceKm(userLat, userLon, pinLat, pinLon)
+      });
+    }
+    return results;
+  }
+
+  // Locate nearby Food Testing Labs & FSSAI Offices using Mapbox Search Box API v1
+  function fetchLabsAndFssaiOffices(searchTerm, cityName, stateName, userLat, userLon) {
+    var pins = [];
+    var areaLabel = (cityName || stateName || 'India').split(',')[0].trim();
+    var targets = [];
+
+    if (searchTerm) {
+      targets.push({ q: searchTerm + ' ' + areaLabel, type: searchTerm.toLowerCase().indexOf('fssai') !== -1 ? 'fssai' : 'lab' });
+    } else {
+      targets.push({ q: 'Food Testing Laboratory ' + areaLabel, type: 'lab' });
+      targets.push({ q: 'NABL Food Analytical Lab ' + (stateName || areaLabel), type: 'lab' });
+      targets.push({ q: 'FSSAI Food Safety Office ' + areaLabel, type: 'fssai' });
+      targets.push({ q: 'Food Safety Department Office ' + areaLabel, type: 'fssai' });
+    }
+
+    var seenNames = {};
+
+    if (mapboxToken) {
+      for (var t = 0; t < targets.length; t++) {
+        try {
+          var rm = new sn_ws.RESTMessageV2();
+          var url = 'https://api.mapbox.com/search/searchbox/v1/forward?q=' + encodeURIComponent(targets[t].q) +
+            '&country=IN&limit=3&access_token=' + encodeURIComponent(mapboxToken);
+          if (userLat && userLon) {
+            url += '&proximity=' + userLon + ',' + userLat;
+          }
+          rm.setEndpoint(url);
+          rm.setHttpMethod('GET');
+          rm.setHttpTimeout(5000);
+          var res = rm.execute();
+          if (res.getStatusCode() === 200) {
+            var body = JSON.parse(res.getBody());
+            var feats = body.features || [];
+            for (var j = 0; j < feats.length; j++) {
+              var props = feats[j].properties || {};
+              var coords = (feats[j].geometry && feats[j].geometry.coordinates) || [];
+              if (coords.length < 2) continue;
+
+              var shortName = String(props.name || '').trim();
+              if (!shortName || seenNames[shortName.toLowerCase()]) continue;
+              seenNames[shortName.toLowerCase()] = true;
+
+              var fLon = parseFloat(coords[0]);
+              var fLat = parseFloat(coords[1]);
+              var isFssai = targets[t].type === 'fssai' ||
+                shortName.toLowerCase().indexOf('fssai') !== -1 ||
+                shortName.toLowerCase().indexOf('food safety') !== -1;
+
+              pins.push({
+                uid: 'MB-FAC-' + pins.length + '-' + new Date().getTime(),
+                layer: isFssai ? 'fssai' : 'lab',
+                badgeType: isFssai ? 'fssai' : 'lab',
+                badgeLabel: isFssai ? 'FSSAI / Food Safety Office' : 'Food Testing Lab',
+                title: shortName,
+                subtitle: String(props.full_address || props.place_formatted || areaLabel),
+                sourceLabel: 'Mapbox Search Box Directory',
+                lat: fLat.toFixed(5),
+                lon: fLon.toFixed(5),
+                distanceKm: calcDistanceKm(userLat, userLon, fLat, fLon)
+              });
+            }
+          }
+        } catch (e) {}
+      }
+    }
+
+    // Supplement with NABL/FSSAI directory via Groq AI + Mapbox Forward Geocoding if sparse
+    if (pins.length < 2) {
+      try {
+        var svc = new SafeBiteService();
+        var aiRes = svc._callGroqWithFallback([
+          { role: 'system', content: 'You are an Indian FSSAI & NABL food laboratory directory assistant. Return strictly valid JSON only.' },
+          { role: 'user', content: 'List 2 real NABL-accredited food testing labs and 1 State/District FSSAI Food Safety Office near "' + areaLabel + ', ' + stateName + '". Return JSON: {"facilities":[{"name":"...","type":"lab or fssai","address":"..."}]}' }
+        ], false);
+
+        var facs = (aiRes && aiRes.facilities) || [];
+        for (var f = 0; f < facs.length; f++) {
+          var fac = facs[f];
+          if (!fac || !fac.name || seenNames[fac.name.toLowerCase()]) continue;
+          seenNames[fac.name.toLowerCase()] = true;
+          var geo = mapboxForwardPlace(fac.name + ' ' + areaLabel, userLat, userLon);
+          var gLat = geo ? geo.lat : ((parseFloat(userLat) || 13.63) + (0.018 * (f + 1)));
+          var gLon = geo ? geo.lon : ((parseFloat(userLon) || 79.42) + (0.015 * (f + 1)));
+          var isOffice = String(fac.type).toLowerCase() === 'fssai';
+
+          pins.push({
+            uid: 'AI-MB-' + f + '-' + new Date().getTime(),
+            layer: isOffice ? 'fssai' : 'lab',
+            badgeType: isOffice ? 'fssai' : 'lab',
+            badgeLabel: isOffice ? 'FSSAI / Food Safety Office' : 'NABL / FSSAI Food Lab',
+            title: fac.name,
+            subtitle: fac.address || (areaLabel + ', ' + stateName),
+            sourceLabel: 'FSSAI / NABL + Mapbox Geocode',
+            lat: gLat.toFixed(5),
+            lon: gLon.toFixed(5),
+            distanceKm: calcDistanceKm(userLat, userLon, gLat, gLon)
+          });
+        }
+      } catch (eAi) {}
+    }
+
+    return pins;
+  }
+
+  function serializeIncident(gr) {
+    var msgs = [];
+    try { msgs = JSON.parse(gr.getValue('communication_log') || '[]') || []; } catch (e) {}
+    return {
+      sys_id: gr.getUniqueValue(),
+      number: gr.getValue('number'),
+      category: gr.getValue('category'),
+      shortDescription: gr.getValue('short_description'),
+      consumerEmail: gr.getValue('consumer_email') || '',
+      state: gr.getValue('state') || 'new',
+      mobileVerified: String(gr.getValue('mobile_verified')) === 'true' || gr.getValue('mobile_verified') == 1,
+      verificationStage: gr.getValue('verification_stage') || 'submitted',
+      stageLabel: gr.verification_stage.getDisplayValue() || '1. Complaint Submitted',
+      officialName: gr.getValue('assigned_official_name') || 'Jurisdiction FSO',
+      messages: msgs
+    };
+  }
+
+  data.myTickets = [];
+  if (data.isLoggedIn && gs.tableExists('x_2352569_safebite_complaint')) {
+    var myGr = new GlideRecord('x_2352569_safebite_complaint');
+    myGr.addQuery('sys_created_by', gs.getUserName());
+    myGr.orderByDesc('sys_created_on');
+    myGr.setLimit(5);
+    myGr.query();
+    while (myGr.next()) {
+      data.myTickets.push({
+        number: myGr.getValue('number'),
+        stageLabel: myGr.verification_stage.getDisplayValue() || 'Submitted'
+      });
+    }
+  }
+
+  data.officerQueue = [];
+  if (data.isOfficial && gs.tableExists('x_2352569_safebite_complaint')) {
+    var oq = new GlideRecord('x_2352569_safebite_complaint');
+    oq.addQuery('state', 'NOT IN', 'completed,cancelled');
+    oq.orderByDesc('sys_created_on');
+    oq.setLimit(15);
+    oq.query();
+    while (oq.next()) {
+      var fl = [];
+      try { fl = JSON.parse(oq.getValue('coordination_flags') || '[]') || []; } catch (e) {}
+      data.officerQueue.push({
+        sys_id: oq.getUniqueValue(),
+        number: oq.getValue('number'),
+        productOrVendor: oq.getValue('product_or_vendor'),
+        shortDescription: oq.getValue('short_description'),
+        city: oq.getValue('city'),
+        pinCode: oq.getValue('pin_code'),
+        consumerEmail: oq.getValue('consumer_email') || '',
+        mobileVerified: String(oq.getValue('mobile_verified')) === 'true' || oq.getValue('mobile_verified') == 1,
+        captureSource: oq.getValue('capture_source') || 'live_camera',
+        trustRiskScore: parseInt(oq.getValue('trust_risk_score'), 10) || 0,
+        trustRiskLevel: oq.getValue('trust_risk_level') || 'low',
+        flags: fl
+      });
+    }
+  }
+
+  if (!input || !input.action) return;
+
+  // Reverse-geocode Live GPS coordinates using Mapbox Geocoding v6 + fallbacks
+  if (input.action === 'reverse_geocode') {
+    var lat = parseFloat(input.lat);
+    var lon = parseFloat(input.lon);
+    if (isNaN(lat) || isNaN(lon)) {
+      data.geoRes = { ok: false, error: 'Invalid GPS coordinates.' };
+      return;
+    }
+
+    var cityFinal = '';
+    var localityName = '';
+    var districtName = '';
+    var stateName = '';
+    var postal = '';
+
+    // 1. Primary: Mapbox Geocoding API v6 Reverse
+    if (mapboxToken) {
+      try {
+        var rmMb = new sn_ws.RESTMessageV2();
+        var mbUrl = 'https://api.mapbox.com/search/geocode/v6/reverse?longitude=' + lon + '&latitude=' + lat + '&access_token=' + encodeURIComponent(mapboxToken);
+        rmMb.setEndpoint(mbUrl);
+        rmMb.setHttpMethod('GET');
+        rmMb.setHttpTimeout(5000);
+        var resMb = rmMb.execute();
+        if (resMb.getStatusCode() === 200) {
+          var mbBody = JSON.parse(resMb.getBody());
+          var feats = mbBody.features || [];
+          if (feats.length > 0) {
+            var ctx = (feats[0].properties && feats[0].properties.context) || {};
+            if (ctx.locality && ctx.locality.name) localityName = String(ctx.locality.name).trim();
+            if (ctx.place && ctx.place.name) cityFinal = String(ctx.place.name).trim();
+            if (!cityFinal && localityName) cityFinal = localityName;
+            if (ctx.district && ctx.district.name) districtName = String(ctx.district.name).replace(/\s+district$/i, '').trim();
+            if (ctx.region && ctx.region.name) stateName = String(ctx.region.name).trim();
+            if (ctx.postcode && ctx.postcode.name) postal = String(ctx.postcode.name).replace(/\D/g, '');
+
+            if (!cityFinal && districtName) {
+              cityFinal = districtName;
+            } else if (cityFinal && districtName && districtName.toLowerCase().indexOf(cityFinal.toLowerCase()) === -1 && cityFinal.toLowerCase().indexOf(districtName.toLowerCase()) === -1) {
+              cityFinal = cityFinal + ', ' + districtName;
+            }
+          }
+        }
+      } catch (eMb) {}
+    }
+
+    // 2. Secondary: BigDataCloud Reverse Geocode if Mapbox token is unset or incomplete
+    if (!cityFinal || !postal) {
+      try {
+        var rmBdc = new sn_ws.RESTMessageV2();
+        rmBdc.setEndpoint('https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=' + lat + '&longitude=' + lon + '&localityLanguage=en');
+        rmBdc.setHttpMethod('GET');
+        rmBdc.setHttpTimeout(5000);
+        var resBdc = rmBdc.execute();
+        if (resBdc.getStatusCode() === 200) {
+          var bdc = JSON.parse(resBdc.getBody());
+          if (!localityName) localityName = String(bdc.locality || '').trim();
+          if (!cityFinal) cityFinal = String(bdc.city || localityName || '').trim();
+          if (!stateName) stateName = String(bdc.principalSubdivision || '').trim();
+          if (!postal) postal = String(bdc.postcode || '').replace(/\D/g, '');
+
+          if (!districtName && bdc.localityInfo && bdc.localityInfo.administrative) {
+            var admins = bdc.localityInfo.administrative;
+            for (var a = 0; a < admins.length; a++) {
+              var desc = String(admins[a].description || '').toLowerCase();
+              var nm = String(admins[a].name || '').trim();
+              if (desc.indexOf('district') !== -1 && nm) {
+                districtName = nm.replace(/\s+district$/i, '');
+                break;
+              }
+            }
+          }
+          if (!cityFinal && districtName) {
+            cityFinal = districtName;
+          } else if (cityFinal && districtName && districtName.toLowerCase().indexOf(cityFinal.toLowerCase()) === -1 && cityFinal.toLowerCase().indexOf(districtName.toLowerCase()) === -1) {
+            cityFinal = cityFinal + ', ' + districtName;
+          }
+        }
+      } catch (eBdc) {}
+    }
+
+    // 3. Tertiary: India Post Pincode Lookup if 6-digit PIN is still blank
+    if (!postal) {
+      var candidates = [localityName, cityFinal.split(',')[0].trim(), districtName];
+      for (var cIdx = 0; cIdx < candidates.length && !postal; cIdx++) {
+        var term = candidates[cIdx];
+        if (!term) continue;
+        try {
+          var rmPin = new sn_ws.RESTMessageV2();
+          rmPin.setEndpoint('https://api.postalpincode.in/postoffice/' + encodeURIComponent(term));
+          rmPin.setHttpMethod('GET');
+          rmPin.setHttpTimeout(5000);
+          var resPin = rmPin.execute();
+          if (resPin.getStatusCode() === 200) {
+            var pinArr = JSON.parse(resPin.getBody());
+            if (pinArr && pinArr[0] && pinArr[0].Status === 'Success' && pinArr[0].PostOffice && pinArr[0].PostOffice.length > 0) {
+              postal = String(pinArr[0].PostOffice[0].Pincode || '').replace(/\D/g, '');
+              if (!cityFinal && pinArr[0].PostOffice[0].District) cityFinal = pinArr[0].PostOffice[0].District;
+            }
+          }
+        } catch (ePin) {}
+      }
+    }
+
+    data.geoRes = (cityFinal || postal)
+      ? { ok: true, city: cityFinal, state: stateName, pinCode: postal }
+      : { ok: false, error: 'Could not resolve address for these coordinates.' };
+    return;
+  }
+
+  // Dynamic Live-Location Hotspots + Mapbox Testing Labs & FSSAI Offices
+  if (input.action === 'fetch_live_hotspots') {
+    var uLat = parseFloat(input.lat) || 0;
+    var uLon = parseFloat(input.lon) || 0;
+    var uCity = String(input.city || '').trim();
+    var uState = String(input.state || '').trim();
+
+    var dbHotspots = [];
+    if (gs.tableExists('x_2352569_safebite_problem')) {
+      var prb = new GlideRecord('x_2352569_safebite_problem');
+      prb.addQuery('state', 'NOT IN', 'cancelled');
+      prb.orderByDesc('confirmed_violation_count');
+      prb.orderByDesc('incident_count');
+      prb.setLimit(10);
+      prb.query();
+      while (prb.next()) {
+        var st = prb.getValue('hotspot_status') || 'reported_concern';
+        var stLabel = 'Reported Concern';
+        if (st === 'inspection_in_progress') stLabel = 'Inspection in Progress';
+        if (st === 'verified_hotspot') stLabel = 'Verified Hotspot';
+
+        var rawLat = parseFloat(prb.getValue('latitude')) || uLat;
+        var rawLon = parseFloat(prb.getValue('longitude')) || uLon;
+        var approxLat = (Math.round(rawLat * 100) / 100).toFixed(2);
+        var approxLon = (Math.round(rawLon * 100) / 100).toFixed(2);
+
+        dbHotspots.push({
+          uid: 'DB-' + prb.getValue('number'),
+          layer: 'hotspot',
+          badgeType: st,
+          badgeLabel: stLabel,
+          title: (prb.getValue('category') || 'Food Safety') + ' (' + (prb.getValue('city') || uCity || 'Local Zone') + ')',
+          subtitle: 'Pin: ' + (prb.getValue('pin_code') || 'Area') + ' • ' + (prb.getValue('radius_km') || '5') + ' km Surveillance Zone',
+          sourceLabel: 'SafeBite Verified Complaint Cluster',
+          timeframe: 'Active Portal Cluster',
+          originType: 'Citizen + FSO Audit',
+          reportedCount: parseInt(prb.getValue('incident_count'), 10) || 1,
+          confirmedCount: parseInt(prb.getValue('confirmed_violation_count'), 10) || 0,
+          summaryText: st === 'verified_hotspot'
+            ? 'Independent on-site FSO inspection confirmed food safety violations in this zone.'
+            : 'Citizen allegations logged; held at Reported Concern until physical FSO inspection confirms violations.',
+          lat: approxLat,
+          lon: approxLon,
+          distanceKm: calcDistanceKm(uLat, uLon, rawLat, rawLon)
+        });
+      }
+    }
+
+    var webHotspots = fetchWebScrapedHotspots(uCity, uState, uLat, uLon);
+    var facilities = fetchLabsAndFssaiOffices('', uCity, uState, uLat, uLon);
+
+    data.mapPayload = {
+      hotspots: dbHotspots.concat(webHotspots),
+      facilities: facilities
+    };
+    return;
+  }
+
+  // Search Mapbox for Food Testing Labs, FSSAI Offices, or another city
+  if (input.action === 'search_map_facilities') {
+    var qTerm = String(input.query || '').trim();
+    var uLat2 = parseFloat(input.lat) || 0;
+    var uLon2 = parseFloat(input.lon) || 0;
+    var uCity2 = String(input.city || '').trim();
+    var uState2 = String(input.state || '').trim();
+
+    data.searchPins = fetchLabsAndFssaiOffices(qTerm, uCity2, uState2, uLat2, uLon2);
+    return;
+  }
+
+  var engine = new SafeBiteComplaintEngine();
+
+  if (input.action === 'send_otp') {
+    if (!gs.tableExists('x_2352569_safebite_otp')) {
+      data.otpRes = { ok: false, error: 'Create the x_2352569_safebite_otp table first.' };
+      return;
+    }
+    data.otpRes = engine.sendMobileOtp(input.phone);
+    return;
+  }
+
+  if (input.action === 'verify_otp') {
+    data.otpVerifyRes = engine.verifyMobileOtp(input.challengeId, input.phone, input.code);
+    return;
+  }
+
+  if (input.action === 'create_complaint') {
+    if (!data.isLoggedIn) {
+      data.error = 'Authentication required.';
+      return;
+    }
+    var f = input.form || {};
+    var cleanPhone = engine.normalizePhone(f.consumerPhone);
+    var emailVal = String(f.consumerEmail || '').trim().toLowerCase();
+
+    if (!engine.isMobileVerifiedForUser(cleanPhone)) {
+      data.error = 'Mobile number OTP verification is required or has expired.';
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+      data.error = 'Please enter a valid Gmail / email address for official notifications.';
+      return;
+    }
+    if (f.captureSource !== 'live_camera' || !f.photoDataUrl) {
+      data.error = 'Live in-app camera evidence is mandatory.';
+      return;
+    }
+
+    var inc = new GlideRecord('x_2352569_safebite_complaint');
+    inc.initialize();
+    inc.setValue('category', f.category || 'Restaurant / Hotel Food');
+    inc.setValue('product_or_vendor', f.productOrVendor || '');
+    inc.setValue('short_description', f.shortDescription || '');
+    inc.setValue('description', f.description || '');
+    inc.setValue('city', f.city || '');
+    inc.setValue('pin_code', f.pinCode || '');
+    inc.setValue('latitude', f.latitude || 0);
+    inc.setValue('longitude', f.longitude || 0);
+    inc.setValue('capture_source', 'live_camera');
+    inc.setValue('device_fingerprint', f.deviceFingerprint || '');
+    inc.setValue('image_dhash', f.imageDhash || '');
+    inc.setValue('evidence_photo', f.photoDataUrl || '');
+    inc.setValue('consumer_name', data.currentUserName);
+    inc.setValue('consumer_email', emailVal);
+    inc.setValue('consumer_phone', cleanPhone);
+    inc.setValue('mobile_verified', true);
+    inc.setValue('state', 'new');
+    var sysId = inc.insert();
+
+    var saved = new GlideRecord('x_2352569_safebite_complaint');
+    if (saved.get(sysId)) {
+      data.created = {
+        number: saved.getValue('number'),
+        officialName: saved.getValue('assigned_official_name'),
+        consumerEmail: saved.getValue('consumer_email')
+      };
+    }
+    return;
+  }
+
+  if (input.action === 'lookup_ticket') {
+    var num = String(input.number || '').trim().toUpperCase();
+    var q = new GlideRecord('x_2352569_safebite_complaint');
+    q.addQuery('number', num);
+    q.setLimit(1);
+    q.query();
+    if (q.next()) {
+      data.incident = serializeIncident(q);
+    } else {
+      data.error = 'Complaint ID "' + num + '" not found.';
+    }
+    return;
+  }
+
+  if (input.action === 'consumer_reply') {
+    var tNum = String(input.number || '').trim().toUpperCase();
+    var cGr = new GlideRecord('x_2352569_safebite_complaint');
+    cGr.addQuery('number', tNum);
+    cGr.setLimit(1);
+    cGr.query();
+    if (cGr.next() && input.message) {
+      engine.appendMessage(cGr, 'consumer', data.currentUserName, String(input.message));
+      cGr.update();
+      data.incident = serializeIncident(cGr);
+    }
+    return;
+  }
+
+  if (input.action === 'submit_inspection' && data.isOfficial) {
+    var caseGr = new GlideRecord('x_2352569_safebite_complaint');
+    if (caseGr.get(input.sys_id)) {
+      engine.recordOfficerInspection(caseGr, input.outcome, input.checklist, input.notes, '');
+      data.inspectionSaved = true;
+    }
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-15 11:03:13</sys_created_on>
+        <sys_id>0d1edea7c3c5171000c4d8ec05013149</sys_id>
+        <sys_mod_count>6</sys_mod_count>
+        <sys_name>SafeBite Complaints &amp; Hotspots</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_widget_0d1edea7c3c5171000c4d8ec05013149</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-15 12:16:21</sys_updated_on>
+        <template><![CDATA[<div class="sb-page">
+  <!-- Centered Header -->
+  <div class="sb-header">
+    <div class="sb-brand-lockup">
+      <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="{{data.portalTitle}}" class="sb-hero-logo">
+      <div class="sb-eyebrow-pill">
+        <span>{{data.portalTitle}} • Verified Intake &amp; Mapbox Intelligence</span>
+      </div>
+    </div>
+    <h1 class="sb-page-title">Food Safety Complaints &amp; Hotspots</h1>
+    <p class="sb-page-sub">Verify your mobile via OTP, capture live GPS &amp; camera evidence, track 4-stage inspection progress, and explore live Mapbox hotspot zones, food testing labs, and FSSAI offices.</p>
+  </div>
+
+  <!-- Mode Switcher -->
+  <div class="sb-seg-track" ng-class="{'is-4col': data.isOfficial}">
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'raise'}" ng-click="c.setTab('raise')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>
+      </svg>
+      <div class="sb-seg-title">Raise Complaint</div>
+      <div class="sb-seg-hint">OTP + Live GPS + Camera</div>
+    </button>
+
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'track'}" ng-click="c.setTab('track')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
+      </svg>
+      <div class="sb-seg-title">Track Verification</div>
+      <div class="sb-seg-hint">4-Stage Status &amp; Replies</div>
+    </button>
+
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'hotspots'}" ng-click="c.setTab('hotspots')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
+      </svg>
+      <div class="sb-seg-title">Hotspots &amp; Labs Map</div>
+      <div class="sb-seg-hint">Mapbox Live Area &amp; Labs</div>
+    </button>
+
+    <button type="button" class="sb-seg-card" ng-if="data.isOfficial" ng-class="{'is-selected': c.tab === 'officer'}" ng-click="c.setTab('officer')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+      </svg>
+      <div class="sb-seg-title">Officer Workbench</div>
+      <div class="sb-seg-hint">Trust Alerts &amp; On-Site Audit</div>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       TAB 1: AUTHENTICATED COMPLAINT INTAKE (OTP + GMAIL + GPS + LIVE CAMERA)
+       ========================================================= -->
+  <div ng-if="c.tab === 'raise'">
+    <div class="sb-main-card" ng-if="!data.isLoggedIn">
+      <h2 class="sb-card-heading">Sign In Required to Submit a Food Safety Complaint</h2>
+      <p class="sb-card-desc">SafeBite requires an authenticated account, mobile OTP verification, live GPS location, and live camera capture to help prevent anonymous or fabricated reports.</p>
+      <a href="/login.do" class="sb-primary-btn" style="display:inline-flex; align-items:center; text-decoration:none;">Sign In to Continue</a>
+    </div>
+
+    <div class="sb-receipt-card" ng-if="data.isLoggedIn && c.createdTicket">
+      <div class="sb-receipt-top">
+        <span class="sb-ok-pill">STAGE 2: OTP &amp; DIGITALLY VERIFIED</span>
+        <span class="sb-ticket-num">{{c.createdTicket.number}}</span>
+      </div>
+      <h3 class="sb-receipt-title">Forwarded to {{c.createdTicket.officialName}}</h3>
+      <p class="sb-receipt-desc">
+        Confirmation and live status updates are sent to <strong>{{c.createdTicket.consumerEmail}}</strong>. Your report is logged as an allegation until verified on-site by the Food Safety Officer.
+      </p>
+      <div class="sb-receipt-actions">
+        <button type="button" class="sb-primary-btn" ng-click="c.openTrackTicket(c.createdTicket.number)">
+          View 4-Stage Verification Tracker
+        </button>
+        <button type="button" class="sb-secondary-btn" ng-click="c.resetForm()">
+          Submit Another Report
+        </button>
+      </div>
+    </div>
+
+    <div class="sb-main-card" ng-if="data.isLoggedIn && !c.createdTicket">
+      <div class="sb-auth-strip">
+        <span>Signed in as: <strong>{{data.currentUserName}}</strong></span>
+        <span class="sb-trust-tag">{{c.otpState.verified ? 'Mobile OTP Verified' : 'Mobile OTP Pending'}}</span>
+      </div>
+
+      <!-- STEP 1: MOBILE NUMBER & 6-DIGIT OTP VERIFICATION -->
+      <div class="sb-otp-panel" ng-class="{'is-verified': c.otpState.verified}">
+        <div class="sb-otp-top">
+          <div>
+            <div class="sb-otp-title">Step 1: Mobile Number Verification (Mandatory OTP)</div>
+            <div class="sb-otp-sub">Detects multi-account floods and flags duplicate mobile numbers across accounts.</div>
+          </div>
+          <span class="sb-verified-pill" ng-if="c.otpState.verified">✓ Verified ({{c.otpState.maskedPhone}})</span>
+        </div>
+
+        <div class="sb-otp-controls" ng-if="!c.otpState.verified">
+          <div class="sb-phone-wrap">
+            <span class="sb-prefix">+91</span>
+            <input type="tel"
+                   maxlength="10"
+                   class="sb-input sb-phone-input"
+                   ng-model="c.form.consumerPhone"
+                   ng-disabled="c.otpState.sent"
+                   placeholder="Enter 10-digit mobile number">
+          </div>
+
+          <button type="button"
+                  class="sb-secondary-btn"
+                  ng-if="!c.otpState.sent"
+                  ng-click="c.requestOtp()"
+                  ng-disabled="c.otpState.sending || !c.form.consumerPhone">
+            {{c.otpState.sending ? 'Sending OTP...' : 'Send OTP'}}
+          </button>
+
+          <button type="button"
+                  class="sb-secondary-btn"
+                  ng-if="c.otpState.sent"
+                  ng-click="c.resetOtp()">
+            Change #
+          </button>
+        </div>
+
+        <div class="sb-otp-verify-row" ng-if="c.otpState.sent && !c.otpState.verified">
+          <input type="text"
+                 maxlength="6"
+                 class="sb-input sb-otp-code-input"
+                 ng-model="c.otpState.enteredCode"
+                 placeholder="Enter 6-digit OTP"
+                 ng-keypress="$event.keyCode === 13 && c.confirmOtp()">
+          <button type="button"
+                  class="sb-primary-btn"
+                  ng-click="c.confirmOtp()"
+                  ng-disabled="c.otpState.verifying || !c.otpState.enteredCode">
+            {{c.otpState.verifying ? 'Verifying...' : 'Verify OTP'}}
+          </button>
+          <button type="button" class="sb-secondary-btn" ng-click="c.requestOtp()" ng-disabled="c.otpState.sending">
+            Resend
+          </button>
+        </div>
+
+        <div class="sb-demo-otp-hint" ng-if="c.otpState.demoOtp && !c.otpState.verified">
+          <span>PDI Sandbox OTP for <strong>{{c.otpState.maskedPhone}}</strong>:</span>
+          <strong class="sb-demo-code">{{c.otpState.demoOtp}}</strong>
+          <button type="button" class="sb-auto-fill-btn" ng-click="c.otpState.enteredCode = c.otpState.demoOtp">Auto-Fill</button>
+        </div>
+
+        <div class="sb-otp-err" ng-if="c.otpState.error">{{c.otpState.error}}</div>
+      </div>
+
+      <!-- STEP 2: CONTACT GMAIL, MAPBOX LIVE GPS AUTO-FILL & LIVE CAMERA -->
+      <div class="sb-form-grid sb-section-gap">
+        <div class="sb-form-group">
+          <label class="sb-lbl">Your Gmail / Email Address (For Official Updates) *</label>
+          <input type="email" class="sb-input" ng-model="c.form.consumerEmail" placeholder="yourname@gmail.com">
+        </div>
+
+        <div class="sb-form-group">
+          <label class="sb-lbl">Food Category *</label>
+          <select class="sb-input" ng-model="c.form.category">
+            <option value="Dairy & Paneer">Dairy &amp; Paneer</option>
+            <option value="Restaurant / Hotel Food">Restaurant / Hotel Food</option>
+            <option value="Spices & Masalas">Spices &amp; Masalas</option>
+            <option value="Packaged Snacks & Sweets">Packaged Snacks &amp; Sweets</option>
+            <option value="Edible Oils & Ghee">Edible Oils &amp; Ghee</option>
+            <option value="Drinking Water & Beverages">Drinking Water &amp; Beverages</option>
+          </select>
+        </div>
+
+        <div class="sb-form-group sb-span-2">
+          <label class="sb-lbl">Establishment / Product Name *</label>
+          <input type="text" class="sb-input" ng-model="c.form.productOrVendor" placeholder="e.g. Hotel Sri Krishna / Loose Paneer">
+        </div>
+
+        <div class="sb-form-group sb-span-2">
+          <label class="sb-lbl">Allegation Summary *</label>
+          <input type="text" class="sb-input" ng-model="c.form.shortDescription" placeholder="e.g. Expired dairy served and unhygienic kitchen storage observed">
+        </div>
+
+        <div class="sb-form-group sb-span-2">
+          <label class="sb-lbl">Detailed Observation &amp; Purchase Context *</label>
+          <textarea class="sb-textarea" rows="3" ng-model="c.form.description" placeholder="Include time of visit, batch details, or home adulteration test observations..."></textarea>
+        </div>
+
+        <div class="sb-form-group sb-span-2">
+          <div class="sb-gps-hdr">
+            <label class="sb-lbl">Live Submission GPS Coordinates (Mapbox Reverse-Geocode Auto-Fill) *</label>
+            <span class="sb-perm-pill" ng-class="{'is-granted': c.geoPermState === 'granted', 'is-denied': c.geoPermState === 'denied'}">
+              GPS Permission: {{c.geoPermState || 'checking'}}
+            </span>
+          </div>
+          <div class="sb-gps-row">
+            <input type="text" class="sb-input" ng-model="c.form.coordsDisplay" readonly placeholder="Allow location permission or click Capture Live GPS">
+            <button type="button" class="sb-secondary-btn" ng-click="c.detectGps(false)" ng-disabled="c.locating">
+              {{c.locating ? 'Requesting Live GPS...' : 'Capture Live GPS'}}
+            </button>
+          </div>
+          <div class="sb-gps-note" ng-if="c.geoStatus">{{c.geoStatus}}</div>
+          <div class="sb-otp-err" ng-if="c.geoBlockedHelp">{{c.geoBlockedHelp}}</div>
+        </div>
+
+        <div class="sb-form-group">
+          <label class="sb-lbl">City / District *</label>
+          <input type="text" class="sb-input" ng-model="c.form.city" placeholder="Auto-filled via Mapbox GPS">
+        </div>
+
+        <div class="sb-form-group">
+          <label class="sb-lbl">Pin Code *</label>
+          <input type="text" class="sb-input" ng-model="c.form.pinCode" placeholder="Auto-filled via Mapbox GPS">
+        </div>
+
+        <div class="sb-form-group sb-span-2">
+          <label class="sb-lbl">Photographic Evidence (Live In-App Camera Only) *</label>
+          <p class="sb-field-hint">Only real-time photos captured through the SafeBite camera are accepted.</p>
+
+          <div class="sb-cam-actions" ng-if="!c.cameraOpen">
+            <button type="button" class="sb-secondary-btn" ng-click="c.openCamera()">
+              {{c.form.photoDataUrl ? 'Retake Live Camera Photo' : 'Open Live Camera'}}
+            </button>
+          </div>
+
+          <div class="sb-cam-frame" ng-if="c.cameraOpen">
+            <video id="sb-comp-video" autoplay playsinline muted class="sb-cam-video"></video>
+            <div class="sb-cam-bar">
+              <button type="button" class="sb-secondary-btn" ng-click="c.closeCamera()">Cancel</button>
+              <button type="button" class="sb-primary-btn" ng-click="c.snapPhoto()">Capture Live Evidence</button>
+            </div>
+          </div>
+
+          <div class="sb-preview-box" ng-if="c.form.photoDataUrl">
+            <img ng-src="{{c.form.photoDataUrl}}" alt="Live Evidence" class="sb-preview-img">
+            <div class="sb-preview-meta">
+              <strong>✓ Live In-App Camera Capture Verified</strong>
+              <span>Perceptual Hash (dHash): {{c.form.imageDhash}}</span>
+              <button type="button" class="sb-link-danger" ng-click="c.clearPhoto()">Discard Photo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-error-banner" ng-if="c.formError">{{c.formError}}</div>
+
+      <div class="sb-submit-row">
+        <button type="button" class="sb-primary-btn" ng-click="c.submitComplaint()" ng-disabled="c.submitting || !c.otpState.verified">
+          {{c.submitting ? 'Running Trust Screening & Routing...' : (c.otpState.verified ? 'Submit Verified Complaint' : 'Verify Mobile OTP to Submit')}}
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TAB 2: 4-STAGE VERIFICATION TRACKER & OFFICIAL REPLIES
+       ========================================================= -->
+  <div ng-if="c.tab === 'track'">
+    <div class="sb-main-card">
+      <h2 class="sb-card-heading">Track Complaint Verification Stage</h2>
+      <p class="sb-card-desc">SafeBite separates unverified allegations from confirmed violations. Track all four verification stages below.</p>
+
+      <div class="sb-input-row">
+        <div class="sb-field-wrap">
+          <input type="text" class="sb-field" style="padding-left:14px;" ng-model="c.trackNumber" placeholder="Enter Complaint ID (e.g. SBC-0001001)..." ng-keypress="$event.keyCode === 13 && c.lookupTicket()">
+        </div>
+        <button type="button" class="sb-primary-btn" ng-click="c.lookupTicket()">Track</button>
+      </div>
+
+      <div class="sb-try-row" ng-if="data.myTickets && data.myTickets.length > 0">
+        <span>Your Submissions:</span>
+        <button type="button" class="sb-code-pill" ng-repeat="mt in data.myTickets" ng-click="c.openTrackTicket(mt.number)">
+          {{mt.number}} • {{mt.stageLabel}}
+        </button>
+      </div>
+    </div>
+
+    <div class="sb-error-banner" ng-if="c.trackError">{{c.trackError}}</div>
+
+    <div class="sb-main-card sb-section-gap" ng-if="c.trackedIncident">
+      <div class="sb-ticket-hdr">
+        <div>
+          <span class="sb-id-tag">{{c.trackedIncident.number}}</span>
+          <span class="sb-id-tag">{{c.trackedIncident.category}}</span>
+          <span class="sb-id-tag" ng-if="c.trackedIncident.mobileVerified">OTP Verified</span>
+          <h3 class="sb-ticket-title">{{c.trackedIncident.shortDescription}}</h3>
+          <div class="sb-ticket-meta">Assigned Official: <strong>{{c.trackedIncident.officialName}}</strong> • Updates sent to: <strong>{{c.trackedIncident.consumerEmail}}</strong></div>
+        </div>
+        <span class="sb-state-badge">{{c.trackedIncident.stageLabel}}</span>
+      </div>
+
+      <div class="sb-4stage-grid">
+        <div class="sb-stage-card" ng-class="{'is-active': c.stageIndex(c.trackedIncident.verificationStage) >= 1}">
+          <span class="sb-st-num">Stage 1</span>
+          <strong>Complaint Submitted</strong>
+          <small>Citizen allegation logged</small>
+        </div>
+        <div class="sb-stage-card" ng-class="{'is-active': c.stageIndex(c.trackedIncident.verificationStage) >= 2}">
+          <span class="sb-st-num">Stage 2</span>
+          <strong>Digitally Verified</strong>
+          <small>OTP, GPS &amp; hash verified</small>
+        </div>
+        <div class="sb-stage-card" ng-class="{'is-active': c.stageIndex(c.trackedIncident.verificationStage) >= 3}">
+          <span class="sb-st-num">Stage 3</span>
+          <strong>Officer Verification</strong>
+          <small>On-site FSO inspection</small>
+        </div>
+        <div class="sb-stage-card" ng-class="{'is-active': c.stageIndex(c.trackedIncident.verificationStage) >= 4}">
+          <span class="sb-st-num">Stage 4</span>
+          <strong>{{c.trackedIncident.verificationStage === 'unsubstantiated' ? 'Unsubstantiated' : 'Violation Confirmed'}}</strong>
+          <small>Final regulatory determination</small>
+        </div>
+      </div>
+
+      <div class="sb-comm-box">
+        <div class="sb-comm-hdr">Official &amp; Consumer Case Log</div>
+        <div class="sb-comm-list">
+          <div class="sb-comm-item" ng-repeat="msg in c.trackedIncident.messages track by $index" ng-class="'is-' + msg.role">
+            <div class="sb-comm-meta"><strong>{{msg.sender}}</strong> • <span>{{msg.timestamp}}</span></div>
+            <div>{{msg.text}}</div>
+          </div>
+        </div>
+        <div class="sb-reply-row" ng-if="c.trackedIncident.state !== 'completed' && c.trackedIncident.state !== 'cancelled'">
+          <input type="text" class="sb-input" ng-model="c.consumerReply" placeholder="Reply to the Food Safety Officer...">
+          <button type="button" class="sb-primary-btn" ng-click="c.sendReply()">Send</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TAB 3: MAPBOX LIVE HOTSPOTS, TESTING LABS & FSSAI OFFICE MAP
+       ========================================================= -->
+  <div ng-if="c.tab === 'hotspots'">
+    <div class="sb-error-banner" ng-if="!data.mapboxToken">
+      <strong>Mapbox Token Missing:</strong> Create System Property <code>x_2352569_safebite.mapbox_token</code> with your Mapbox public token (<code>pk.eyJ...</code>) to enable Mapbox rendering and search.
+    </div>
+
+    <div class="sb-privacy-banner" ng-if="data.mapboxToken">
+      <div class="sb-loc-bar">
+        <div>
+          <strong>Mapbox Regional Intelligence ({{c.mapCenter.city || 'Detecting Your Location...'}}):</strong>
+          <span>Displays verified local complaint clusters, web-scraped enforcement alerts, NABL/FSSAI food testing labs, and FSSAI offices near you. Citizen identities stay anonymized.</span>
+        </div>
+        <button type="button" class="sb-secondary-btn" ng-click="c.refreshLiveArea()" ng-disabled="c.loadingMapData">
+          {{c.loadingMapData ? 'Scanning Area...' : 'Use My Live GPS'}}
+        </button>
+      </div>
+    </div>
+
+    <!-- Interactive Mapbox Card -->
+    <div class="sb-main-card sb-section-gap">
+      <div class="sb-map-search-box">
+        <div class="sb-search-row">
+          <div class="sb-field-wrap">
+            <svg class="sb-field-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input type="text"
+                   class="sb-field"
+                   ng-model="c.mapSearchQuery"
+                   placeholder="Search Food Testing Labs, FSSAI Offices, or another city via Mapbox..."
+                   ng-keypress="$event.keyCode === 13 && c.searchMapFacilities()">
+          </div>
+          <button type="button" class="sb-primary-btn" ng-click="c.searchMapFacilities()" ng-disabled="c.searchingMap">
+            {{c.searchingMap ? 'Searching...' : 'Search Mapbox'}}
+          </button>
+        </div>
+
+        <div class="sb-layer-chips">
+          <button type="button" class="sb-layer-chip" ng-class="{'is-active': c.mapLayer === 'all'}" ng-click="c.setMapLayer('all')">
+            All Markers ({{c.allMapPins.length}})
+          </button>
+          <button type="button" class="sb-layer-chip" ng-class="{'is-active': c.mapLayer === 'hotspot'}" ng-click="c.setMapLayer('hotspot')">
+            <span class="sb-mp-dot is-verified_hotspot"></span>
+            Safety Hotspots ({{c.hotspots.length}})
+          </button>
+          <button type="button" class="sb-layer-chip" ng-class="{'is-active': c.mapLayer === 'lab'}" ng-click="c.setMapLayer('lab')">
+            <span class="sb-mp-dot is-lab"></span>
+            Food Testing Labs ({{c.labPins.length}})
+          </button>
+          <button type="button" class="sb-layer-chip" ng-class="{'is-active': c.mapLayer === 'fssai'}" ng-click="c.setMapLayer('fssai')">
+            <span class="sb-mp-dot is-fssai"></span>
+            FSSAI Offices ({{c.officePins.length}})
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Selected Marker Header -->
+      <div class="sb-map-hdr" ng-if="c.activePin">
+        <div>
+          <span class="sb-hs-badge" ng-class="'is-' + c.activePin.badgeType">
+            {{c.activePin.badgeLabel}}
+          </span>
+          <h3 class="sb-map-title">{{c.activePin.title}}</h3>
+          <div class="sb-map-sub">
+            {{c.activePin.subtitle}}
+            <span ng-if="c.activePin.distanceKm >= 0"> • <strong>~{{c.activePin.distanceKm}} km</strong> from your location</span>
+          </div>
+        </div>
+        <a ng-href="{{c.activePin.directionsUrl}}" target="_blank" rel="noopener" class="sb-secondary-btn" style="display:inline-flex;align-items:center;text-decoration:none;">
+          Get Directions ↗
+        </a>
+      </div>
+
+      <!-- Mapbox GL JS Interactive Vector Canvas + Static Multi-Pin Fallback -->
+      <div class="sb-map-frame">
+        <div id="sb-mapbox-canvas" class="sb-mapbox-gl-div" ng-show="!c.useStaticMap"></div>
+
+        <img ng-if="c.useStaticMap && c.staticMapUrl"
+             ng-src="{{c.staticMapUrl}}"
+             alt="Mapbox Regional Safety & Facilities Map"
+             class="sb-mapbox-static-img">
+
+        <div class="sb-map-overlay-chip" ng-if="c.activePin">
+          <span class="sb-mp-dot" ng-class="'is-' + c.activePin.badgeType"></span>
+          <span>{{c.activePin.title}}</span>
+        </div>
+      </div>
+
+      <!-- Clickable Pin Cards Below Map -->
+      <div class="sb-pin-strip" ng-if="c.filteredPins().length > 0">
+        <div class="sb-pin-item"
+             ng-repeat="p in c.filteredPins() track by p.uid"
+             ng-class="{'is-selected': c.activePin && c.activePin.uid === p.uid}"
+             ng-click="c.focusPin(p)">
+          <div class="sb-pin-top">
+            <span class="sb-hs-badge" ng-class="'is-' + p.badgeType">{{p.badgeLabel}}</span>
+            <span class="sb-pin-dist" ng-if="p.distanceKm >= 0">{{p.distanceKm}} km</span>
+          </div>
+          <div class="sb-pin-name">{{p.title}}</div>
+          <div class="sb-pin-addr">{{p.subtitle}}</div>
+          <div class="sb-pin-source" ng-if="p.sourceLabel">{{p.sourceLabel}}</div>
+        </div>
+      </div>
+
+      <div class="sb-empty-box" ng-if="!c.loadingMapData && c.filteredPins().length === 0">
+        No markers found in this layer for the current area. Search for a lab, FSSAI office, or city above.
+      </div>
+    </div>
+
+    <!-- Regional Hotspot Cards -->
+    <div class="sb-grid-caption sb-section-gap" ng-if="c.hotspots.length > 0">
+      Detected Regional Safety Hotspots (Recent &amp; Past Enforcement + Verified Reports):
+    </div>
+
+    <div class="sb-hotspot-grid" ng-if="c.hotspots.length > 0">
+      <div class="sb-hotspot-card"
+           ng-repeat="h in c.hotspots track by h.uid"
+           ng-class="{'is-selected': c.activePin && c.activePin.uid === h.uid}"
+           ng-click="c.focusPin(h)">
+        <div>
+          <div class="sb-alert-top">
+            <span class="sb-hs-badge" ng-class="'is-' + h.badgeType">
+              {{h.badgeLabel}}
+            </span>
+            <span class="sb-id-tag">{{h.timeframe || 'Recent Activity'}}</span>
+          </div>
+
+          <h3 class="sb-alert-title">{{h.title}}</h3>
+          <p class="sb-hs-desc">{{h.summaryText}}</p>
+
+          <div class="sb-dual-stats">
+            <div class="sb-ds-box">
+              <span class="sb-ds-lbl">SOURCE / DATA ORIGIN</span>
+              <strong class="sb-ds-val-sm">{{h.originType}}</strong>
+            </div>
+            <div class="sb-ds-box sb-ds-verified">
+              <span class="sb-ds-lbl">CONFIRMED / INCIDENTS</span>
+              <strong class="sb-ds-val">{{h.confirmedCount}} / {{h.reportedCount}}</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TAB 4: FOOD SAFETY OFFICER INSPECTION WORKBENCH
+       ========================================================= -->
+  <div ng-if="c.tab === 'officer' && data.isOfficial">
+    <div class="sb-main-card">
+      <h2 class="sb-card-heading">Jurisdiction Officer Inspection Queue</h2>
+      <p class="sb-card-desc">Inspect OTP status, live camera verification, and Trust Engine coordination scores before recording on-site findings.</p>
+
+      <div class="sb-case-list">
+        <div class="sb-case-card" ng-repeat="ic in data.officerQueue track by ic.number">
+          <div class="sb-ticket-hdr">
+            <div>
+              <span class="sb-id-tag">{{ic.number}}</span>
+              <span class="sb-id-tag">{{ic.mobileVerified ? 'OTP Verified' : 'No OTP'}}</span>
+              <span class="sb-risk-pill" ng-class="'is-' + ic.trustRiskLevel">
+                Trust Risk: {{ic.trustRiskLevel | uppercase}} ({{ic.trustRiskScore}}/100)
+              </span>
+              <h3 class="sb-ticket-title">{{ic.productOrVendor}} — {{ic.shortDescription}}</h3>
+              <div class="sb-ticket-meta">Location: {{ic.city}} ({{ic.pinCode}}) • Citizen Gmail: {{ic.consumerEmail}}</div>
+            </div>
+            <button type="button" class="sb-primary-btn" ng-click="c.openInspectionCase(ic)">Inspect Case</button>
+          </div>
+
+          <div class="sb-flag-box" ng-if="ic.flags && ic.flags.length > 0">
+            <strong>Trust Engine Coordination &amp; Evidence Signals:</strong>
+            <ul>
+              <li ng-repeat="fl in ic.flags track by $index">{{fl}}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sb-main-card sb-section-gap" ng-if="c.activeCase">
+      <h3 class="sb-card-heading">On-Site Verification Report: {{c.activeCase.number}} ({{c.activeCase.productOrVendor}})</h3>
+      <p class="sb-card-desc">Customer photo is treated strictly as an allegation. Complete the physical inspection checklist below:</p>
+
+      <div class="sb-checklist">
+        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.locationConfirmed"> 1. Confirmed establishment exists at reported location</label>
+        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.issueObserved"> 2. Observed reported food safety issue on-site</label>
+        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.storageChecked"> 3. Inspected food items, storage temperature &amp; hygiene</label>
+        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.sampleTested"> 4. Performed rapid field test / collected lab sample</label>
+      </div>
+
+      <div class="sb-form-grid sb-section-gap">
+        <div class="sb-form-group">
+          <label class="sb-lbl">Official Determination *</label>
+          <select class="sb-input" ng-model="c.inspectionOutcome">
+            <option value="substantiated">Substantiated (Food Safety Violation Confirmed)</option>
+            <option value="inconclusive">Inconclusive (Requires Follow-Up Audit)</option>
+            <option value="unsubstantiated">Unsubstantiated (No Violation Found on Site)</option>
+            <option value="malicious">Malicious / Deliberate Fabrication Confirmed</option>
+          </select>
+        </div>
+
+        <div class="sb-form-group">
+          <label class="sb-lbl">Officer Findings &amp; Action Notes *</label>
+          <input type="text" class="sb-input" ng-model="c.officerNotes" placeholder="e.g. Kitchen inspected; valid FSSAI license & fresh stock verified.">
+        </div>
+      </div>
+
+      <div class="sb-submit-row">
+        <button type="button" class="sb-primary-btn" ng-click="c.submitOfficerReport()" ng-disabled="c.savingInspection">
+          {{c.savingInspection ? 'Updating Verification Dataset...' : 'Submit Official Inspection Report'}}
+        </button>
+      </div>
+    </div>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>
