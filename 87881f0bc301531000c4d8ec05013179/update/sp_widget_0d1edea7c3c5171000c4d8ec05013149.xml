@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
     <sp_widget action="INSERT_OR_UPDATE">
         <category>custom</category>
-        <client_script><![CDATA[api.controller = function($scope, $timeout, $sce) {
+        <client_script><![CDATA[api.controller = function($scope, $timeout) {
     var c = this;
     c.tab = 'raise';
     c.cameraOpen = false;
@@ -9,10 +9,12 @@
     c.mapLayer = 'all';
     c.mapSearchQuery = '';
     c.mapZoom = 13;
+    c.mapboxImgFailed = false;
     c.hotspots = [];
     c.labPins = [];
     c.officePins = [];
     c.allMapPins = [];
+    c.canvasHitTargets = [];
     c.mapCenter = { lat: 0, lon: 0, city: '', state: '' };
     var activeStream = null;
 
@@ -34,7 +36,188 @@
         pin.externalMapUrl = 'https://www.google.com/maps/dir/?api=1&destination=' + lat.toFixed(5) + ',' + lon.toFixed(5);
     }
 
-    // Build Multi-Pin Mapbox Static Images API URL (@2x Retina) + OSM fallback if token missing
+    // Draw interactive CSP-proof HTML5 Canvas Radar & Coordinate Map
+    function drawRadarCanvas() {
+        $timeout(function() {
+            var canvas = document.getElementById('sb-radar-canvas');
+            if (!canvas) return;
+            var rect = canvas.getBoundingClientRect();
+            var w = Math.max(rect.width || 800, 320);
+            var h = Math.max(rect.height || 320, 260);
+            var dpr = window.devicePixelRatio || 1;
+            canvas.width = w * dpr;
+            canvas.height = h * dpr;
+
+            var ctx = canvas.getContext('2d');
+            ctx.scale(dpr, dpr);
+
+            // Background
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillRect(0, 0, w, h);
+
+            var centerPin = c.activePin;
+            if (!centerPin) return;
+
+            var cLat = parseFloat(centerPin.lat) || 13.63;
+            var cLon = parseFloat(centerPin.lon) || 79.42;
+            var cx = w / 2;
+            var cy = h / 2;
+
+            // Scale: pixels per km based on zoom level
+            var pxPerKm = Math.pow(1.45, c.mapZoom - 10) * 14;
+            var kmPerDegLat = 111.0;
+            var kmPerDegLon = 111.0 * Math.cos(cLat * Math.PI / 180.0);
+
+            // Subtle coordinate grid
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.lineWidth = 1;
+            var step = 44;
+            for (var gx = cx % step; gx < w; gx += step) {
+                ctx.beginPath();
+                ctx.moveTo(gx, 0);
+                ctx.lineTo(gx, h);
+                ctx.stroke();
+            }
+            for (var gy = cy % step; gy < h; gy += step) {
+                ctx.beginPath();
+                ctx.moveTo(0, gy);
+                ctx.lineTo(w, gy);
+                ctx.stroke();
+            }
+
+            // Concentric surveillance rings (1 km, 3 km, 5 km)
+            var rings = [1, 3, 5];
+            for (var r = 0; r < rings.length; r++) {
+                var radPx = rings[r] * pxPerKm;
+                if (radPx < 18 || radPx > w) continue;
+                ctx.beginPath();
+                ctx.arc(cx, cy, radPx, 0, Math.PI * 2);
+                ctx.strokeStyle = (rings[r] === 5) ? 'rgba(5, 150, 105, 0.45)' : 'rgba(148, 163, 184, 0.45)';
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#64748B';
+                ctx.font = '600 10px Inter, sans-serif';
+                ctx.fillText(rings[r] + ' km', cx + radPx + 4, cy - 3);
+            }
+
+            // Coordinate readout top-left
+            ctx.fillStyle = '#475569';
+            ctx.font = '600 11px Inter, sans-serif';
+            ctx.fillText(cLat.toFixed(4) + '° N, ' + cLon.toFixed(4) + '° E • Zoom ' + c.mapZoom + 'x', 12, 20);
+
+            c.canvasHitTargets = [];
+            var visiblePins = c.filteredPins();
+
+            function projectPoint(pLat, pLon) {
+                var dxKm = (pLon - cLon) * kmPerDegLon;
+                var dyKm = (cLat - pLat) * kmPerDegLat;
+                return {
+                    x: cx + (dxKm * pxPerKm),
+                    y: cy + (dyKm * pxPerKm)
+                };
+            }
+
+            // Draw user's live GPS location marker
+            var uLat = parseFloat(c.mapCenter.lat);
+            var uLon = parseFloat(c.mapCenter.lon);
+            if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0) {
+                var uPt = projectPoint(uLat, uLon);
+                ctx.beginPath();
+                ctx.arc(uPt.x, uPt.y, 11, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(uPt.x, uPt.y, 5.5, 0, Math.PI * 2);
+                ctx.fillStyle = '#0F172A';
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Draw all visible pins (active pin drawn last on top)
+            var ordered = [];
+            for (var i = 0; i < visiblePins.length; i++) {
+                if (visiblePins[i].uid !== centerPin.uid) ordered.push(visiblePins[i]);
+            }
+            ordered.push(centerPin);
+
+            for (var j = 0; j < ordered.length; j++) {
+                var pin = ordered[j];
+                var pLat = parseFloat(pin.lat);
+                var pLon = parseFloat(pin.lon);
+                if (isNaN(pLat) || isNaN(pLon)) continue;
+
+                var pt = projectPoint(pLat, pLon);
+                var isSelected = (pin.uid === centerPin.uid);
+                var color = '#DC2626';
+                if (pin.layer === 'lab') color = '#0284C7';
+                else if (pin.layer === 'fssai') color = '#059669';
+
+                var radius = isSelected ? 10 : 7;
+
+                if (isSelected) {
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, 18, 0, Math.PI * 2);
+                    ctx.fillStyle = 'rgba(5, 150, 105, 0.18)';
+                    ctx.fill();
+                }
+
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+                ctx.fillStyle = color;
+                ctx.fill();
+                ctx.strokeStyle = '#FFFFFF';
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+
+                var shortLbl = String(pin.title || '').substring(0, 26);
+                ctx.font = isSelected ? '700 11.5px Inter, sans-serif' : '600 10.5px Inter, sans-serif';
+                var textW = ctx.measureText(shortLbl).width;
+                var boxX = pt.x + radius + 5;
+                var boxY = pt.y - 9;
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+                ctx.fillRect(boxX - 4, boxY - 2, textW + 8, 18);
+                ctx.strokeStyle = isSelected ? '#059669' : '#CBD5E1';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(boxX - 4, boxY - 2, textW + 8, 18);
+
+                ctx.fillStyle = '#0F172A';
+                ctx.fillText(shortLbl, boxX, boxY + 11);
+
+                c.canvasHitTargets.push({ pin: pin, x: pt.x, y: pt.y, r: 18 });
+            }
+        }, 60);
+    }
+
+    c.onCanvasClick = function(ev) {
+        var canvas = document.getElementById('sb-radar-canvas');
+        if (!canvas) return;
+        var rect = canvas.getBoundingClientRect();
+        var clickX = ev.clientX - rect.left;
+        var clickY = ev.clientY - rect.top;
+
+        for (var i = c.canvasHitTargets.length - 1; i >= 0; i--) {
+            var t = c.canvasHitTargets[i];
+            var dist = Math.sqrt(Math.pow(clickX - t.x, 2) + Math.pow(clickY - t.y, 2));
+            if (dist <= t.r) {
+                c.focusPin(t.pin);
+                return;
+            }
+        }
+    };
+
+    c.onMapboxError = function() {
+        $scope.$applyAsync(function() {
+            c.mapboxImgFailed = true;
+            drawRadarCanvas();
+        });
+    };
+
     function updateMapViewport() {
         var centerPin = c.activePin;
         if (!centerPin) return;
@@ -42,11 +225,10 @@
         var cLat = parseFloat(centerPin.lat);
         var cLon = parseFloat(centerPin.lon);
 
-        if (c.data && c.data.hasMapbox && c.data.mapboxToken) {
+        if (c.data && c.data.hasMapbox && c.data.mapboxToken && !c.mapboxImgFailed) {
             var overlays = [];
             var visiblePins = c.filteredPins();
 
-            // Plot up to 14 surrounding pins first (smaller size)
             for (var i = 0; i < visiblePins.length && overlays.length < 14; i++) {
                 var p = visiblePins[i];
                 if (p.uid === centerPin.uid) continue;
@@ -61,14 +243,12 @@
                 overlays.push(markerSpec + '(' + pLon.toFixed(5) + ',' + pLat.toFixed(5) + ')');
             }
 
-            // Plot user's live GPS star pin if available
             var uLat = parseFloat(c.mapCenter.lat);
             var uLon = parseFloat(c.mapCenter.lon);
             if (!isNaN(uLat) && !isNaN(uLon) && uLat !== 0) {
                 overlays.push('pin-s-star+0f172a(' + uLon.toFixed(5) + ',' + uLat.toFixed(5) + ')');
             }
 
-            // Plot the active selected pin LAST so it renders on top (large size)
             var activeSpec = 'pin-l-h+dc2626';
             if (centerPin.layer === 'lab') activeSpec = 'pin-l-l+0284c7';
             else if (centerPin.layer === 'fssai') activeSpec = 'pin-l-f+059669';
@@ -79,16 +259,7 @@
                 overlayStr + '/' + cLon.toFixed(5) + ',' + cLat.toFixed(5) + ',' + c.mapZoom + ',0/840x320@2x?access_token=' +
                 encodeURIComponent(c.data.mapboxToken);
         } else {
-            var delta = 0.035;
-            var bbox = [
-                (cLon - delta).toFixed(4),
-                (cLat - delta).toFixed(4),
-                (cLon + delta).toFixed(4),
-                (cLat + delta).toFixed(4)
-            ].join('%2C');
-            var embed = 'https://www.openstreetmap.org/export/embed.html?bbox=' + bbox +
-                '&layer=mapnik&marker=' + cLat.toFixed(4) + '%2C' + cLon.toFixed(4);
-            c.osmFallbackUrl = $sce.trustAsResourceUrl(embed);
+            drawRadarCanvas();
         }
     }
 
@@ -316,6 +487,8 @@
                 loadDynamicHotspotsAndFacilities(c.form.latitude, c.form.longitude, c.form.city, c.mapCenter.state);
             } else if (c.allMapPins.length === 0) {
                 c.refreshLiveArea();
+            } else {
+                updateMapViewport();
             }
         }
     };
@@ -681,199 +854,269 @@
     };
 };]]></client_script>
         <controller_as>c</controller_as>
-        <css>.sb-page { width: 100%; max-width: 880px; margin: 0 auto; padding: 32px 20px 60px 20px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0F172A; }
-.sb-page button:focus, .sb-page input:focus, .sb-page select:focus, .sb-page textarea:focus { outline: none !important; }
-.sb-section-gap { margin-top: 16px; }
-.sb-header { text-align: center; margin-bottom: 24px; }
-.sb-brand-lockup { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.sb-hero-logo { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; border: 1.5px solid #94A3B8; background: #F5EFE6; }
-.sb-eyebrow-pill { display: inline-flex; align-items: center; background: #FFFFFF; border: 1.5px solid #6EE7B7; color: #059669; font-size: 12px; font-weight: 600; padding: 5px 13px; border-radius: 999px; }
-.sb-page-title { margin: 0 0 6px 0; font-size: 30px; font-weight: 800; color: #0F172A; letter-spacing: -0.025em; }
-.sb-page-sub { margin: 0 auto; max-width: 620px; font-size: 14.5px; color: #64748B; line-height: 1.5; }
-
-.sb-seg-track { background: #EEF2F6; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 5px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 18px; }
-.sb-seg-track.is-4col { grid-template-columns: repeat(4, 1fr); }
-@media (max-width: 720px) { .sb-seg-track, .sb-seg-track.is-4col { grid-template-columns: 1fr 1fr; } }
-.sb-seg-card { border: 1.5px solid transparent; background: transparent; border-radius: 10px; padding: 11px 8px; display: flex; flex-direction: column; align-items: center; cursor: pointer; color: #475569; }
-.sb-seg-card.is-selected { background: #FFFFFF; border-color: #059669; color: #0F172A; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }
-.sb-seg-ico { margin-bottom: 4px; color: #64748B; }
-.sb-seg-card.is-selected .sb-seg-ico { color: #059669; }
-.sb-seg-title { font-size: 13px; font-weight: 700; }
-.sb-seg-hint { font-size: 10.5px; color: #94A3B8; margin-top: 2px; }
-
-.sb-main-card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 20px 22px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); }
-.sb-card-heading { margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0F172A; }
-.sb-card-desc { margin: 0 0 16px 0; font-size: 13px; color: #64748B; }
-
-.sb-auth-strip { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9px; padding: 8px 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; flex-wrap: wrap; gap: 8px; }
-.sb-trust-tag { background: #ECFDF5; border: 1px solid #6EE7B7; color: #059669; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
-
-.sb-otp-panel { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px 16px; }
-.sb-otp-panel.is-verified { background: #F0FDF4; border-color: #6EE7B7; }
-.sb-otp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
-.sb-otp-title { font-size: 13.5px; font-weight: 700; color: #0F172A; }
-.sb-otp-sub { font-size: 12px; color: #64748B; margin-top: 2px; }
-.sb-verified-pill { background: #059669; color: #FFFFFF; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
-.sb-otp-controls { margin-top: 11px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sb-phone-wrap { position: relative; flex: 1; min-width: 210px; }
-.sb-prefix { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 13.5px; font-weight: 700; color: #475569; }
-.sb-phone-input { padding-left: 44px !important; }
-.sb-otp-verify-row { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sb-otp-code-input { max-width: 180px; font-weight: 700; letter-spacing: 0.14em; text-align: center; }
-.sb-demo-otp-hint { margin-top: 9px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12px; padding: 6px 10px; border-radius: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sb-demo-code { font-family: monospace; font-size: 13.5px; letter-spacing: 0.12em; background: #FFFFFF; padding: 1px 6px; border-radius: 4px; border: 1px solid #FCD34D; }
-.sb-auto-fill-btn { background: #FFFFFF; border: 1px solid #D97706; color: #92400E; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
-.sb-otp-err { margin-top: 8px; font-size: 12px; font-weight: 600; color: #B91C1C; }
-
-.sb-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }
-.sb-span-2 { grid-column: span 2; }
-@media (max-width: 640px) { .sb-form-grid { grid-template-columns: 1fr; } .sb-span-2 { grid-column: span 1; } }
-.sb-form-group { display: flex; flex-direction: column; gap: 5px; }
-.sb-lbl { font-size: 12px; font-weight: 700; color: #334155; }
-.sb-field-hint { margin: 0; font-size: 12px; color: #64748B; }
-.sb-gps-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sb-perm-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; text-transform: capitalize; }
-.sb-perm-pill.is-granted { background: #ECFDF5; border-color: #6EE7B7; color: #059669; }
-.sb-perm-pill.is-denied { background: #FEF2F2; border-color: #FECACA; color: #B91C1C; }
-.sb-gps-note { font-size: 12px; font-weight: 600; color: #059669; margin-top: 2px; }
-.sb-input, .sb-textarea { width: 100%; padding: 9px 12px; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13.5px; color: #0F172A; background: #FFFFFF; }
-.sb-input:focus, .sb-textarea:focus { border-color: #059669; }
-.sb-gps-row, .sb-cam-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-
-.sb-cam-frame { margin-top: 10px; max-width: 420px; border: 2px solid #059669; border-radius: 16px; overflow: hidden; background: #0F172A; }
-.sb-cam-video { width: 100%; display: block; }
-.sb-cam-bar { padding: 10px; background: #F8FAFC; display: flex; justify-content: center; gap: 8px; }
-
-.sb-preview-box { margin-top: 10px; display: flex; align-items: center; gap: 12px; background: #F0FDF4; border: 1.5px solid #6EE7B7; border-radius: 11px; padding: 10px; }
-.sb-preview-img { width: 68px; height: 68px; border-radius: 8px; object-fit: cover; border: 1px solid #CBD5E1; }
-.sb-preview-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-.sb-link-danger { background: none; border: none; padding: 0; color: #DC2626; font-weight: 600; cursor: pointer; text-align: left; }
-
-.sb-submit-row { margin-top: 16px; display: flex; justify-content: flex-end; }
-.sb-primary-btn { height: 40px; padding: 0 18px; background: #059669; color: #FFFFFF; border: 1.5px solid #047857; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.sb-primary-btn:hover:not(:disabled) { background: #047857; }
-.sb-primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.sb-secondary-btn { height: 40px; padding: 0 14px; background: #F8FAFC; color: #0F172A; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
-.sb-secondary-btn:hover { border-color: #059669; color: #059669; }
-
-.sb-receipt-card { background: #F0FDF4; border: 1.5px solid #6EE7B7; border-radius: 14px; padding: 20px 22px; }
-.sb-receipt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.sb-ok-pill { background: #059669; color: #FFFFFF; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
-.sb-ticket-num { font-size: 15px; font-weight: 800; color: #065F46; }
-.sb-receipt-title { margin: 0 0 6px 0; font-size: 18px; font-weight: 800; }
-.sb-receipt-desc { margin: 0 0 14px 0; font-size: 13.5px; color: #1E293B; line-height: 1.5; }
-.sb-receipt-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-
-.sb-input-row { display: flex; gap: 10px; }
-.sb-field-wrap { position: relative; flex: 1; }
-.sb-field-ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }
-.sb-field { width: 100%; height: 40px; padding: 0 14px 0 38px; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13.5px; }
-.sb-try-row { margin-top: 10px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #64748B; }
-.sb-code-pill { background: #F1F5F9; border: 1.5px solid #CBD5E1; color: #334155; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 6px; cursor: pointer; }
-
-.sb-ticket-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
-.sb-id-tag { background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-right: 6px; }
-.sb-ticket-title { margin: 7px 0 3px 0; font-size: 17px; font-weight: 800; }
-.sb-ticket-meta { font-size: 12.5px; color: #475569; }
-.sb-state-badge { background: #ECFDF5; border: 1.5px solid #6EE7B7; color: #065F46; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; }
-
-.sb-4stage-grid { margin: 16px 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-@media (max-width: 680px) { .sb-4stage-grid { grid-template-columns: 1fr 1fr; } }
-.sb-stage-card { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #64748B; }
-.sb-stage-card.is-active { background: #ECFDF5; border-color: #059669; color: #0F172A; }
-.sb-st-num { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #059669; }
-
-.sb-comm-box { border: 1.5px solid #CBD5E1; border-radius: 12px; overflow: hidden; margin-top: 12px; }
-.sb-comm-hdr { background: #F8FAFC; padding: 9px 14px; font-size: 12px; font-weight: 700; border-bottom: 1px solid #CBD5E1; }
-.sb-comm-list { padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
-.sb-comm-item { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 11px; font-size: 12.5px; }
-.sb-comm-item.is-official { background: #F0FDF4; border-color: #A7F3D0; }
-.sb-comm-meta { font-size: 11px; color: #64748B; margin-bottom: 2px; }
-.sb-reply-row { padding: 9px 12px; background: #F8FAFC; border-top: 1px solid #CBD5E1; display: flex; gap: 8px; }
-
-/* Mapbox Container, Facility Search &amp; Dynamic Hotspots */
-.sb-privacy-banner { background: #F0FDF4; border: 1.5px solid #6EE7B7; color: #065F46; border-radius: 12px; padding: 12px 15px; font-size: 12.5px; line-height: 1.5; }
-.sb-loc-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-
-.sb-map-search-box { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #E2E8F0; }
-.sb-search-row { display: flex; gap: 8px; align-items: center; }
-.sb-layer-chips { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 7px; }
-.sb-layer-chip { display: inline-flex; align-items: center; gap: 6px; background: #F8FAFC; border: 1.5px solid #CBD5E1; color: #334155; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }
-.sb-layer-chip.is-active { background: #059669; border-color: #059669; color: #FFFFFF; }
-
-.sb-map-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.sb-map-title { margin: 6px 0 2px 0; font-size: 17px; font-weight: 800; color: #0F172A; }
-.sb-map-sub { font-size: 12px; color: #64748B; }
-
-.sb-mp-dot { width: 8px; height: 8px; border-radius: 50%; background: #D97706; }
-.sb-mp-dot.is-verified_hotspot, .sb-mp-dot.is-online_hotspot { background: #DC2626; }
-.sb-mp-dot.is-lab { background: #0284C7; }
-.sb-mp-dot.is-fssai { background: #059669; }
-
-.sb-map-frame { position: relative; width: 100%; height: 340px; border: 1.5px solid #CBD5E1; border-radius: 12px; overflow: hidden; background: #EEF2F6; }
-.sb-mapbox-gl-div { width: 100%; height: 100%; }
-.sb-mapbox-static-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sb-map-overlay-chip { position: absolute; bottom: 10px; left: 10px; z-index: 5; background: rgba(255, 255, 255, 0.96); border: 1.5px solid #CBD5E1; border-radius: 999px; padding: 5px 12px; font-size: 11.5px; font-weight: 700; color: #0F172A; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }
-
-/* Custom Mapbox GL Marker Pins */
-.sb-mb-marker {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  border: 3px solid #FFFFFF;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #FFFFFF;
-  font-size: 11px;
-  font-weight: 800;
-}
-.sb-mb-marker.is-hotspot { background: #DC2626; }
-.sb-mb-marker.is-lab { background: #0284C7; }
-.sb-mb-marker.is-fssai { background: #059669; }
-
-.sb-pin-strip { margin-top: 14px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-height: 280px; overflow-y: auto; }
-@media (max-width: 680px) { .sb-pin-strip { grid-template-columns: 1fr; } }
-.sb-pin-item { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }
-.sb-pin-item:hover, .sb-pin-item.is-selected { background: #FFFFFF; border-color: #059669; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.08); }
-.sb-pin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
-.sb-pin-dist { font-size: 11px; font-weight: 700; color: #059669; }
-.sb-pin-name { font-size: 13.5px; font-weight: 700; color: #0F172A; }
-.sb-pin-addr { font-size: 12px; color: #475569; margin-top: 2px; }
-.sb-pin-source { font-size: 11px; color: #64748B; margin-top: 3px; font-style: italic; }
-
-.sb-grid-caption { font-size: 13.5px; font-weight: 700; color: #0F172A; margin-bottom: 10px; }
-.sb-hotspot-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-@media (max-width: 680px) { .sb-hotspot-grid { grid-template-columns: 1fr; } }
-.sb-hotspot-card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 13px; padding: 15px 16px; cursor: pointer; transition: border-color 0.16s ease, box-shadow 0.16s ease; }
-.sb-hotspot-card:hover, .sb-hotspot-card.is-selected { border-color: #059669; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.1); }
-.sb-alert-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-.sb-hs-badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }
-.sb-hs-badge.is-verified_hotspot, .sb-hs-badge.is-online_hotspot { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }
-.sb-hs-badge.is-lab { background: #F0F9FF; border-color: #BAE6FD; color: #075985; }
-.sb-hs-badge.is-fssai { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }
-.sb-alert-title { margin: 0 0 4px 0; font-size: 15px; font-weight: 800; }
-.sb-hs-desc { font-size: 12.5px; color: #475569; margin: 0 0 10px 0; line-height: 1.45; }
-.sb-dual-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sb-ds-box { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px; }
-.sb-ds-verified { background: #FEF2F2; border-color: #FECACA; }
-.sb-ds-lbl { display: block; font-size: 9.5px; font-weight: 700; color: #64748B; }
-.sb-ds-val { font-size: 16px; font-weight: 800; color: #0F172A; }
-.sb-ds-val-sm { font-size: 12px; font-weight: 700; color: #0F172A; }
-.sb-empty-box { margin-top: 12px; padding: 18px; text-align: center; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; font-size: 13px; color: #64748B; }
-
-.sb-case-list { display: flex; flex-direction: column; gap: 12px; }
-.sb-case-card { border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px; background: #F8FAFC; }
-.sb-risk-pill { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
-.sb-risk-pill.is-medium { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }
-.sb-risk-pill.is-high { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }
-.sb-flag-box { margin-top: 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 9px 12px; font-size: 12px; color: #991B1B; }
-.sb-flag-box ul { margin: 4px 0 0 18px; padding: 0; }
-.sb-checklist { display: flex; flex-direction: column; gap: 8px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px; }
-.sb-chk-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }
-.sb-error-banner { margin-top: 12px; padding: 10px 14px; background: #FEF2F2; border: 1.5px solid #FCA5A5; color: #991B1B; border-radius: 10px; font-size: 13px; }</css>
+        <css>.sb-page { width: 100%; max-width: 880px; margin: 0 auto; padding: 32px 20px 60px 20px; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #0F172A; }&#13;
+.sb-page button:focus, .sb-page input:focus, .sb-page select:focus, .sb-page textarea:focus { outline: none !important; }&#13;
+.sb-section-gap { margin-top: 16px; }&#13;
+.sb-hero-split {&#13;
+  width: 1120px;&#13;
+  max-width: calc(100vw - 36px);&#13;
+  position: relative;&#13;
+  left: 50%;&#13;
+  transform: translateX(-50%);&#13;
+  display: grid;&#13;
+  grid-template-columns: 1.15fr 1fr;&#13;
+  gap: 32px;&#13;
+  align-items: center;&#13;
+  margin-bottom: 28px;&#13;
+  background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFC 62%, #ECFDF5 100%);&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 18px;&#13;
+  padding: 28px 34px;&#13;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);&#13;
+}&#13;
+.sb-hero-left { text-align: left; }&#13;
+.sb-brand-lockup { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }&#13;
+.sb-hero-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; border: 1.5px solid #94A3B8; background: #F5EFE6; }&#13;
+.sb-eyebrow-pill { display: inline-flex; align-items: center; background: #ECFDF5; border: 1.5px solid #6EE7B7; color: #059669; font-size: 12px; font-weight: 700; padding: 5px 13px; border-radius: 999px; }&#13;
+.sb-page-title { margin: 0 0 14px 0; font-size: 32px; font-weight: 800; color: #0F172A; letter-spacing: -0.03em; line-height: 1.15; }&#13;
+&#13;
+.sb-page-sub-box {&#13;
+  background: #F0FDF4;&#13;
+  border: 1px solid #BBF7D0;&#13;
+  border-left: 4px solid #059669;&#13;
+  border-radius: 0 12px 12px 0;&#13;
+  padding: 13px 16px;&#13;
+  margin-bottom: 16px;&#13;
+}&#13;
+.sb-page-sub { margin: 0; font-size: 14.5px; color: #1E293B; line-height: 1.6; }&#13;
+.sb-page-sub strong { color: #065F46; font-weight: 700; }&#13;
+&#13;
+.sb-hero-highlights { display: flex; flex-wrap: wrap; gap: 8px; }&#13;
+.sb-hl-chip { background: #FFFFFF; border: 1px solid #CBD5E1; color: #334155; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 8px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }&#13;
+&#13;
+.sb-hero-right { width: 100%; }&#13;
+.sb-hero-img-card { position: relative; border-radius: 14px; overflow: hidden; border: 1.5px solid #CBD5E1; aspect-ratio: 16 / 10; background: #E2E8F0; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08); }&#13;
+.sb-hero-photo { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }&#13;
+.sb-hero-badge { position: absolute; bottom: 12px; left: 12px; display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(6px); border: 1.5px solid #FCA5A5; color: #991B1B; font-size: 12px; font-weight: 700; padding: 6px 13px; border-radius: 999px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14); }&#13;
+.sb-hero-badge-dot { width: 7px; height: 7px; border-radius: 50%; background: #DC2626; }&#13;
+&#13;
+@media (max-width: 900px) {&#13;
+  .sb-hero-split { width: 100%; max-width: 100%; left: 0; transform: none; grid-template-columns: 1fr; padding: 20px; gap: 18px; }&#13;
+  .sb-page-title { font-size: 26px; }&#13;
+}&#13;
+.sb-seg-track { background: #EEF2F6; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 5px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 18px; }&#13;
+.sb-seg-track.is-4col { grid-template-columns: repeat(4, 1fr); }&#13;
+@media (max-width: 720px) { .sb-seg-track, .sb-seg-track.is-4col { grid-template-columns: 1fr 1fr; } }&#13;
+.sb-seg-card { border: 1.5px solid transparent; background: transparent; border-radius: 10px; padding: 11px 8px; display: flex; flex-direction: column; align-items: center; cursor: pointer; color: #475569; }&#13;
+.sb-seg-card.is-selected { background: #FFFFFF; border-color: #059669; color: #0F172A; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06); }&#13;
+.sb-seg-ico { margin-bottom: 4px; color: #64748B; }&#13;
+.sb-seg-card.is-selected .sb-seg-ico { color: #059669; }&#13;
+.sb-seg-title { font-size: 13px; font-weight: 700; }&#13;
+.sb-seg-hint { font-size: 10.5px; color: #94A3B8; margin-top: 2px; }&#13;
+&#13;
+.sb-main-card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 14px; padding: 20px 22px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04); }&#13;
+.sb-card-heading { margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0F172A; }&#13;
+.sb-card-desc { margin: 0 0 16px 0; font-size: 13px; color: #64748B; }&#13;
+&#13;
+.sb-auth-strip { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 9px; padding: 8px 12px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; flex-wrap: wrap; gap: 8px; }&#13;
+.sb-trust-tag { background: #ECFDF5; border: 1px solid #6EE7B7; color: #059669; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }&#13;
+&#13;
+.sb-otp-panel { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px 16px; }&#13;
+.sb-otp-panel.is-verified { background: #F0FDF4; border-color: #6EE7B7; }&#13;
+.sb-otp-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }&#13;
+.sb-otp-title { font-size: 13.5px; font-weight: 700; color: #0F172A; }&#13;
+.sb-otp-sub { font-size: 12px; color: #64748B; margin-top: 2px; }&#13;
+.sb-verified-pill { background: #059669; color: #FFFFFF; font-size: 11.5px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }&#13;
+.sb-otp-controls { margin-top: 11px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }&#13;
+.sb-phone-wrap { position: relative; flex: 1; min-width: 210px; }&#13;
+.sb-prefix { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 13.5px; font-weight: 700; color: #475569; }&#13;
+.sb-phone-input { padding-left: 44px !important; }&#13;
+.sb-otp-verify-row { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }&#13;
+.sb-otp-code-input { max-width: 180px; font-weight: 700; letter-spacing: 0.14em; text-align: center; }&#13;
+.sb-demo-otp-hint { margin-top: 9px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; font-size: 12px; padding: 7px 11px; border-radius: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }&#13;
+.sb-demo-code { font-family: monospace; font-size: 13.5px; letter-spacing: 0.12em; background: #FFFFFF; padding: 1px 6px; border-radius: 4px; border: 1px solid #FCD34D; }&#13;
+.sb-auto-fill-btn { background: #FFFFFF; border: 1px solid #D97706; color: #92400E; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; cursor: pointer; }&#13;
+.sb-otp-err { margin-top: 8px; font-size: 12px; font-weight: 600; color: #B91C1C; }&#13;
+&#13;
+.sb-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 13px; }&#13;
+.sb-span-2 { grid-column: span 2; }&#13;
+@media (max-width: 640px) { .sb-form-grid { grid-template-columns: 1fr; } .sb-span-2 { grid-column: span 1; } }&#13;
+.sb-form-group { display: flex; flex-direction: column; gap: 5px; }&#13;
+.sb-lbl { font-size: 12px; font-weight: 700; color: #334155; }&#13;
+.sb-field-hint { margin: 0; font-size: 12px; color: #64748B; }&#13;
+.sb-gps-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }&#13;
+.sb-perm-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; text-transform: capitalize; }&#13;
+.sb-perm-pill.is-granted { background: #ECFDF5; border-color: #6EE7B7; color: #059669; }&#13;
+.sb-perm-pill.is-denied { background: #FEF2F2; border-color: #FECACA; color: #B91C1C; }&#13;
+.sb-gps-note { font-size: 12px; font-weight: 600; color: #059669; margin-top: 2px; }&#13;
+.sb-input, .sb-textarea { width: 100%; padding: 9px 12px; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13.5px; color: #0F172A; background: #FFFFFF; }&#13;
+.sb-input:focus, .sb-textarea:focus { border-color: #059669; }&#13;
+.sb-gps-row, .sb-cam-actions { display: flex; gap: 8px; flex-wrap: wrap; }&#13;
+&#13;
+.sb-cam-frame { margin-top: 10px; max-width: 420px; border: 2px solid #059669; border-radius: 16px; overflow: hidden; background: #0F172A; }&#13;
+.sb-cam-video { width: 100%; display: block; }&#13;
+.sb-cam-bar { padding: 10px; background: #F8FAFC; display: flex; justify-content: center; gap: 8px; }&#13;
+&#13;
+.sb-preview-box { margin-top: 10px; display: flex; align-items: center; gap: 12px; background: #F0FDF4; border: 1.5px solid #6EE7B7; border-radius: 11px; padding: 10px; }&#13;
+.sb-preview-img { width: 68px; height: 68px; border-radius: 8px; object-fit: cover; border: 1px solid #CBD5E1; }&#13;
+.sb-preview-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }&#13;
+.sb-link-danger { background: none; border: none; padding: 0; color: #DC2626; font-weight: 600; cursor: pointer; text-align: left; }&#13;
+&#13;
+.sb-submit-row { margin-top: 16px; display: flex; justify-content: flex-end; }&#13;
+.sb-primary-btn { height: 40px; padding: 0 18px; background: #059669; color: #FFFFFF; border: 1.5px solid #047857; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }&#13;
+.sb-primary-btn:hover:not(:disabled) { background: #047857; }&#13;
+.sb-primary-btn:disabled { opacity: 0.5; cursor: not-allowed; }&#13;
+.sb-secondary-btn { height: 40px; padding: 0 14px; background: #F8FAFC; color: #0F172A; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }&#13;
+.sb-secondary-btn:hover { border-color: #059669; color: #059669; }&#13;
+&#13;
+.sb-receipt-card { background: #F0FDF4; border: 1.5px solid #6EE7B7; border-radius: 14px; padding: 20px 22px; }&#13;
+.sb-receipt-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }&#13;
+.sb-ok-pill { background: #059669; color: #FFFFFF; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px; }&#13;
+.sb-ticket-num { font-size: 15px; font-weight: 800; color: #065F46; }&#13;
+.sb-receipt-title { margin: 0 0 6px 0; font-size: 18px; font-weight: 800; }&#13;
+.sb-receipt-desc { margin: 0 0 14px 0; font-size: 13.5px; color: #1E293B; line-height: 1.5; }&#13;
+.sb-receipt-actions { display: flex; gap: 10px; flex-wrap: wrap; }&#13;
+&#13;
+.sb-input-row { display: flex; gap: 10px; }&#13;
+.sb-field-wrap { position: relative; flex: 1; }&#13;
+.sb-field-ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }&#13;
+.sb-field { width: 100%; height: 40px; padding: 0 14px 0 38px; border: 1.5px solid #94A3B8; border-radius: 10px; font-size: 13.5px; }&#13;
+.sb-try-row { margin-top: 10px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #64748B; }&#13;
+.sb-code-pill { background: #F1F5F9; border: 1.5px solid #CBD5E1; color: #334155; font-size: 11.5px; font-weight: 600; padding: 3px 9px; border-radius: 6px; cursor: pointer; }&#13;
+&#13;
+.sb-ticket-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }&#13;
+.sb-id-tag { background: #F1F5F9; border: 1px solid #CBD5E1; color: #475569; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; margin-right: 6px; }&#13;
+.sb-ticket-title { margin: 7px 0 3px 0; font-size: 17px; font-weight: 800; }&#13;
+.sb-ticket-meta { font-size: 12.5px; color: #475569; }&#13;
+.sb-state-badge { background: #ECFDF5; border: 1.5px solid #6EE7B7; color: #065F46; font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; }&#13;
+&#13;
+.sb-4stage-grid { margin: 16px 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }&#13;
+@media (max-width: 680px) { .sb-4stage-grid { grid-template-columns: 1fr 1fr; } }&#13;
+.sb-stage-card { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: #64748B; }&#13;
+.sb-stage-card.is-active { background: #ECFDF5; border-color: #059669; color: #0F172A; }&#13;
+.sb-st-num { font-size: 10px; font-weight: 800; text-transform: uppercase; color: #059669; }&#13;
+&#13;
+.sb-comm-box { border: 1.5px solid #CBD5E1; border-radius: 12px; overflow: hidden; margin-top: 12px; }&#13;
+.sb-comm-hdr { background: #F8FAFC; padding: 9px 14px; font-size: 12px; font-weight: 700; border-bottom: 1px solid #CBD5E1; }&#13;
+.sb-comm-list { padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }&#13;
+.sb-comm-item { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 8px 11px; font-size: 12.5px; }&#13;
+.sb-comm-item.is-official { background: #F0FDF4; border-color: #A7F3D0; }&#13;
+.sb-comm-meta { font-size: 11px; color: #64748B; margin-bottom: 2px; }&#13;
+.sb-reply-row { padding: 9px 12px; background: #F8FAFC; border-top: 1px solid #CBD5E1; display: flex; gap: 8px; }&#13;
+&#13;
+/* Mapbox &amp; Interactive Canvas Map */&#13;
+.sb-privacy-banner { background: #F0FDF4; border: 1.5px solid #6EE7B7; color: #065F46; border-radius: 12px; padding: 12px 15px; font-size: 12.5px; line-height: 1.5; }&#13;
+.sb-loc-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }&#13;
+&#13;
+.sb-map-search-box { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid #E2E8F0; }&#13;
+.sb-search-row { display: flex; gap: 8px; align-items: center; }&#13;
+.sb-layer-chips { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 7px; }&#13;
+.sb-layer-chip { display: inline-flex; align-items: center; gap: 6px; background: #F8FAFC; border: 1.5px solid #CBD5E1; color: #334155; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 999px; cursor: pointer; }&#13;
+.sb-layer-chip.is-active { background: #059669; border-color: #059669; color: #FFFFFF; }&#13;
+&#13;
+.sb-map-hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }&#13;
+.sb-map-title { margin: 6px 0 2px 0; font-size: 17px; font-weight: 800; color: #0F172A; }&#13;
+.sb-map-sub { font-size: 12px; color: #64748B; }&#13;
+&#13;
+.sb-mp-dot { width: 8px; height: 8px; border-radius: 50%; background: #D97706; }&#13;
+.sb-mp-dot.is-verified_hotspot, .sb-mp-dot.is-online_hotspot { background: #DC2626; }&#13;
+.sb-mp-dot.is-lab { background: #0284C7; }&#13;
+.sb-mp-dot.is-fssai { background: #059669; }&#13;
+&#13;
+.sb-map-frame { position: relative; width: 100%; height: 320px; border: 1.5px solid #CBD5E1; border-radius: 12px; overflow: hidden; background: #F8FAFC; }&#13;
+.sb-mapbox-img { width: 100%; height: 100%; object-fit: cover; display: block; }&#13;
+.sb-radar-canvas { width: 100%; height: 100%; display: block; cursor: pointer; }&#13;
+&#13;
+.sb-zoom-stack { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; }&#13;
+.sb-zoom-btn { width: 32px; height: 32px; background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 17px; font-weight: 800; color: #0F172A; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12); }&#13;
+.sb-zoom-btn:hover { border-color: #059669; color: #059669; }&#13;
+&#13;
+.sb-map-overlay-chip { position: absolute; bottom: 10px; left: 10px; background: rgba(255, 255, 255, 0.96); border: 1.5px solid #CBD5E1; border-radius: 999px; padding: 5px 12px; font-size: 11.5px; font-weight: 700; color: #0F172A; display: inline-flex; align-items: center; gap: 7px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }&#13;
+.sb-map-legend { position: absolute; bottom: 10px; right: 10px; background: rgba(255, 255, 255, 0.96); border: 1.5px solid #CBD5E1; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; color: #334155; display: inline-flex; align-items: center; gap: 9px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12); }&#13;
+.sb-lg-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 3px; }&#13;
+&#13;
+.sb-pin-strip { margin-top: 14px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-height: 280px; overflow-y: auto; }&#13;
+@media (max-width: 680px) { .sb-pin-strip { grid-template-columns: 1fr; } }&#13;
+.sb-pin-item { background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 10px; padding: 10px 12px; cursor: pointer; transition: border-color 0.15s ease, background-color 0.15s ease; }&#13;
+.sb-pin-item:hover, .sb-pin-item.is-selected { background: #FFFFFF; border-color: #059669; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.08); }&#13;
+.sb-pin-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }&#13;
+.sb-pin-dist { font-size: 11px; font-weight: 700; color: #059669; }&#13;
+.sb-pin-name { font-size: 13.5px; font-weight: 700; color: #0F172A; }&#13;
+.sb-pin-addr { font-size: 12px; color: #475569; margin-top: 2px; }&#13;
+.sb-pin-source { font-size: 11px; color: #64748B; margin-top: 3px; font-style: italic; }&#13;
+&#13;
+.sb-grid-caption { font-size: 13.5px; font-weight: 700; color: #0F172A; margin-bottom: 10px; }&#13;
+.sb-hotspot-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }&#13;
+@media (max-width: 680px) { .sb-hotspot-grid { grid-template-columns: 1fr; } }&#13;
+.sb-hotspot-card { background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 13px; padding: 15px 16px; cursor: pointer; transition: border-color 0.16s ease, box-shadow 0.16s ease; }&#13;
+.sb-hotspot-card:hover, .sb-hotspot-card.is-selected { border-color: #059669; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.1); }&#13;
+.sb-alert-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }&#13;
+.sb-hs-badge { font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; }&#13;
+.sb-hs-badge.is-verified_hotspot, .sb-hs-badge.is-online_hotspot { background: #FEF2F2; border-color: #FECACA; color: #991B1B; }&#13;
+.sb-hs-badge.is-lab { background: #F0F9FF; border-color: #BAE6FD; color: #075985; }&#13;
+.sb-hs-badge.is-fssai { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }&#13;
+.sb-alert-title { margin: 0 0 4px 0; font-size: 15px; font-weight: 800; }&#13;
+.sb-hs-desc { font-size: 12.5px; color: #475569; margin: 0 0 10px 0; line-height: 1.45; }&#13;
+.sb-dual-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }&#13;
+.sb-ds-box { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 8px; padding: 8px 10px; }&#13;
+.sb-ds-verified { background: #FEF2F2; border-color: #FECACA; }&#13;
+.sb-ds-lbl { display: block; font-size: 9.5px; font-weight: 700; color: #64748B; }&#13;
+.sb-ds-val { font-size: 16px; font-weight: 800; color: #0F172A; }&#13;
+.sb-ds-val-sm { font-size: 12px; font-weight: 700; color: #0F172A; }&#13;
+.sb-empty-box { margin-top: 12px; padding: 18px; text-align: center; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; font-size: 13px; color: #64748B; }&#13;
+&#13;
+.sb-case-list { display: flex; flex-direction: column; gap: 12px; }&#13;
+.sb-case-card { border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 14px; background: #F8FAFC; }&#13;
+.sb-risk-pill { font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }&#13;
+.sb-risk-pill.is-medium { background: #FFFBEB; color: #92400E; border-color: #FDE68A; }&#13;
+.sb-risk-pill.is-high { background: #FEF2F2; color: #991B1B; border-color: #FECACA; }&#13;
+.sb-flag-box { margin-top: 10px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 8px; padding: 9px 12px; font-size: 12px; color: #991B1B; }&#13;
+.sb-flag-box ul { margin: 4px 0 0 18px; padding: 0; }&#13;
+.sb-checklist { display: flex; flex-direction: column; gap: 8px; background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 10px; padding: 12px; }&#13;
+.sb-chk-row { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }&#13;
+.sb-error-banner { margin-top: 12px; padding: 10px 14px; background: #FEF2F2; border: 1.5px solid #FCA5A5; color: #991B1B; border-radius: 10px; font-size: 13px; }&#13;
+&#13;
+&#13;
+.sb-hotspot-media {&#13;
+  width: 100%;&#13;
+  height: 150px;&#13;
+  border-radius: 10px;&#13;
+  overflow: hidden;&#13;
+  margin: 10px 0 12px 0;&#13;
+  background: #F1F5F9;&#13;
+  border: 1px solid #E2E8F0;&#13;
+}&#13;
+.sb-hotspot-photo {&#13;
+  width: 100%;&#13;
+  height: 100%;&#13;
+  object-fit: cover;&#13;
+  display: block;&#13;
+}&#13;
+.sb-hotspot-footer-actions {&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: flex-end;&#13;
+  margin-top: 10px;&#13;
+}&#13;
+.sb-source-link {&#13;
+  display: inline-flex;&#13;
+  align-items: center;&#13;
+  gap: 4px;&#13;
+  padding: 5px 11px;&#13;
+  background: #F8FAFC;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 8px;&#13;
+  color: #0F172A;&#13;
+  font-size: 12px;&#13;
+  font-weight: 600;&#13;
+  text-decoration: none !important;&#13;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;&#13;
+}&#13;
+.sb-source-link:hover {&#13;
+  border-color: #059669;&#13;
+  color: #059669;&#13;
+  background: #ECFDF5;&#13;
+}</css>
         <data_table>sp_instance</data_table>
         <demo_data/>
         <description/>
@@ -902,13 +1145,44 @@
     data.portalLogo = logoVal;
     data.portalTitle = portalGr.getValue('title') || 'SafeBite';
   }
+  data.heroImageUrl = '/x_2352569_safebite.foodhotspots.png';
+  var imgGr = new GlideRecord('db_image');
+  imgGr.addQuery('name', 'CONTAINS', 'foodhotspots');
+  imgGr.orderByDesc('sys_updated_on');
+  imgGr.setLimit(1);
+  imgGr.query();
+  if (imgGr.next()) {
+    var imgId = imgGr.getValue('image');
+    data.heroImageUrl = imgId ? ('/' + imgId + '.iix') : ('/' + imgGr.getValue('name'));
+  }
 
-  var mapboxToken = String(gs.getProperty('x_2352569_safebite.mapbox_token', '')).trim();
+  var mapboxToken = String(gs.getProperty('x_2352569_safebite.mapbox_token', '') || '').trim();
+  data.hasMapbox = !!mapboxToken;
   data.mapboxToken = mapboxToken;
+
   data.isLoggedIn = gs.isLoggedIn();
-  data.currentUserName = gs.getUserDisplayName();
-  data.currentUserEmail = gs.getUser().getEmail() || '';
+  data.currentUserName = gs.getUserDisplayName() || 'Consumer';
+  var usr = gs.getUser();
+  data.currentUserEmail = (usr && usr.getEmail) ? (usr.getEmail() || '') : '';
   data.isOfficial = gs.hasRole('admin') || gs.hasRole('x_2352569_safebite.official');
+
+  function safeNum(val, fallback) {
+    var n = parseFloat(val);
+    return isNaN(n) ? (fallback !== undefined ? fallback : 0) : n;
+  }
+
+  function safeDisplay(gr, fieldName, fallback) {
+    if (!gr) return fallback || '';
+    var el = gr.getElement(fieldName);
+    if (el && typeof el.getDisplayValue === 'function') {
+      var dv = el.getDisplayValue();
+      if (dv !== null && dv !== undefined && String(dv) !== '') {
+        return String(dv);
+      }
+    }
+    var gv = gr.getValue(fieldName);
+    return (gv !== null && gv !== undefined && String(gv) !== '') ? String(gv) : (fallback || '');
+  }
 
   function calcDistanceKm(lat1, lon1, lat2, lon2) {
     var la1 = parseFloat(lat1), lo1 = parseFloat(lon1), la2 = parseFloat(lat2), lo2 = parseFloat(lon2);
@@ -938,31 +1212,52 @@
       .trim();
   }
 
-  // Forward geocode via Mapbox Geocoding v6
-  function mapboxForwardPlace(placeQuery, nearLat, nearLon) {
-    if (!mapboxToken) return null;
+  function forwardGeocodePlace(placeQuery, nearLat, nearLon) {
+    var nLat = parseFloat(nearLat);
+    var nLon = parseFloat(nearLon);
+    if (mapboxToken) {
+      try {
+        var rmMb = new sn_ws.RESTMessageV2();
+        var prox = (!isNaN(nLon) && !isNaN(nLat) && nLat !== 0)
+          ? '&proximity=' + nLon + ',' + nLat
+          : '';
+        var urlMb = 'https://api.mapbox.com/search/geocode/v6/forward?q=' + encodeURIComponent(placeQuery) +
+          '&country=in&limit=1' + prox + '&access_token=' + encodeURIComponent(mapboxToken);
+        rmMb.setEndpoint(urlMb);
+        rmMb.setHttpMethod('GET');
+        rmMb.setHttpTimeout(4500);
+        var resMb = rmMb.execute();
+        if (resMb.getStatusCode() === 200) {
+          var bodyMb = JSON.parse(resMb.getBody()) || {};
+          var feats = bodyMb.features || [];
+          if (feats.length > 0 && feats[0].geometry && feats[0].geometry.coordinates) {
+            return {
+              lon: parseFloat(feats[0].geometry.coordinates[0]),
+              lat: parseFloat(feats[0].geometry.coordinates[1]),
+              displayName: (feats[0].properties && (feats[0].properties.full_address || feats[0].properties.name)) || placeQuery
+            };
+          }
+        }
+      } catch (eMb) {}
+    }
+
     try {
+      var instanceUri = gs.getProperty('glide.servlet.uri', 'https://service-now.com/');
+      var instanceName = gs.getProperty('instance_name', 'safebite');
       var rm = new sn_ws.RESTMessageV2();
-      var url = 'https://api.mapbox.com/search/geocode/v6/forward?q=' + encodeURIComponent(placeQuery) +
-        '&country=in&limit=1&access_token=' + encodeURIComponent(mapboxToken);
-      if (nearLat && nearLon) {
-        url += '&proximity=' + nearLon + ',' + nearLat;
-      }
-      rm.setEndpoint(url);
+      rm.setEndpoint('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&q=' + encodeURIComponent(placeQuery));
       rm.setHttpMethod('GET');
-      rm.setHttpTimeout(5000);
+      rm.setRequestHeader('User-Agent', 'ServiceNow-SafeBite/1.0 (' + instanceName + '.service-now.com)');
+      rm.setRequestHeader('Referer', instanceUri);
+      rm.setHttpTimeout(4500);
       var res = rm.execute();
       if (res.getStatusCode() === 200) {
-        var body = JSON.parse(res.getBody());
-        var feats = body.features || [];
-        if (feats.length > 0 && feats[0].geometry && feats[0].geometry.coordinates) {
-          var coords = feats[0].geometry.coordinates;
-          var props = feats[0].properties || {};
+        var arr = JSON.parse(res.getBody());
+        if (arr && arr.length > 0) {
           return {
-            lon: parseFloat(coords[0]),
-            lat: parseFloat(coords[1]),
-            name: String(props.name || placeQuery),
-            fullAddress: String(props.full_address || props.place_formatted || '')
+            lat: parseFloat(arr[0].lat),
+            lon: parseFloat(arr[0].lon),
+            displayName: String(arr[0].display_name || '')
           };
         }
       }
@@ -970,10 +1265,9 @@
     return null;
   }
 
-  // Scrape recent & past online food safety alerts/raids for the user's region
-  function fetchWebScrapedHotspots(cityName, stateName, userLat, userLon) {
+function fetchWebScrapedHotspots(cityName, stateName, userLat, userLon) {
     var articles = [];
-    var regionTerm = (cityName || stateName || 'India').split(',')[0].trim();
+    var regionTerm = String(cityName || stateName || 'India').split(',')[0].trim();
     var stateTerm = String(stateName || '').trim();
 
     var serperKey = gs.getProperty('x_2352569_safebite.serper_api_key', '');
@@ -992,13 +1286,15 @@
         rmSerp.setHttpTimeout(5000);
         var resSerp = rmSerp.execute();
         if (resSerp.getStatusCode() === 200) {
-          var serpBody = JSON.parse(resSerp.getBody());
+          var serpBody = JSON.parse(resSerp.getBody()) || {};
           var newsArr = serpBody.news || [];
           for (var s = 0; s < newsArr.length && articles.length < 6; s++) {
             articles.push({
               title: String(newsArr[s].title || ''),
               date: String(newsArr[s].date || 'Recent'),
               source: String(newsArr[s].source || 'Web News'),
+              link: String(newsArr[s].link || ''),
+              imageUrl: String(newsArr[s].imageUrl || newsArr[s].thumbnail || ''),
               timeframe: 'Recent Activity'
             });
           }
@@ -1007,11 +1303,55 @@
     }
 
     if (articles.length === 0) {
+      var bingQueries = [
+        { q: 'FSSAI food safety adulteration raid ' + regionTerm, tf: 'Recent Activity' },
+        { q: 'food safety inspection adulteration ' + (stateTerm || regionTerm), tf: 'Enforcement Record' }
+      ];
+      for (var bIdx = 0; bIdx < bingQueries.length && articles.length < 6; bIdx++) {
+        try {
+          var rmBing = new sn_ws.RESTMessageV2();
+          var bingUrl = 'https://www.bing.com/news/search?q=' + encodeURIComponent(bingQueries[bIdx].q) + '&format=rss&mkt=en-IN';
+          rmBing.setEndpoint(bingUrl);
+          rmBing.setHttpMethod('GET');
+          rmBing.setHttpTimeout(5000);
+          var resBing = rmBing.execute();
+          if (resBing.getStatusCode() === 200) {
+            var bXml = String(resBing.getBody() || '');
+            var bItems = bXml.match(/<item>[\s\S]*?<\/item>/g) || [];
+            for (var bm = 0; bm < bItems.length && articles.length < 6; bm++) {
+              var bBlock = bItems[bm];
+              var btMatch = bBlock.match(/<title>([\s\S]*?)<\/title>/);
+              var blMatch = bBlock.match(/<link>([\s\S]*?)<\/link>/);
+              var bpMatch = bBlock.match(/<pubDate>([\s\S]*?)<\/pubDate>/);
+              var bsMatch = bBlock.match(/<News:Source[^>]*>([\s\S]*?)<\/News:Source>/i);
+              var biMatch = bBlock.match(/<News:Image[^>]*>([\s\S]*?)<\/News:Image>/i);
+              var bTitle = btMatch ? decodeXmlEntities(btMatch[1]) : '';
+              var bLink = blMatch ? decodeXmlEntities(blMatch[1]) : '';
+              var bImg = biMatch ? decodeXmlEntities(biMatch[1]) : '';
+              if (bImg && bImg.indexOf('&pid=News') !== -1) {
+                bImg = bImg + '&w=600&h=340&c=7';
+              }
+              if (bTitle) {
+                articles.push({
+                  title: bTitle,
+                  date: bpMatch ? decodeXmlEntities(bpMatch[1]).substring(0, 16) : '',
+                  source: bsMatch ? decodeXmlEntities(bsMatch[1]) : 'News Feed',
+                  link: bLink,
+                  imageUrl: bImg,
+                  timeframe: bingQueries[bIdx].tf
+                });
+              }
+            }
+          }
+        } catch (eBing) {}
+      }
+    }
+
+    if (articles.length === 0) {
       var queries = [
         { q: '(FSSAI OR "food safety" OR adulteration OR raid) ' + regionTerm + ' when:30d', tf: 'Recent Activity (30d)' },
         { q: '(FSSAI OR "food safety" OR adulteration) ' + (stateTerm || regionTerm) + ' when:1y', tf: 'Past Enforcement Record' }
       ];
-
       for (var qIdx = 0; qIdx < queries.length && articles.length < 6; qIdx++) {
         try {
           var rmRss = new sn_ws.RESTMessageV2();
@@ -1026,14 +1366,18 @@
             for (var m = 0; m < itemMatches.length && articles.length < 6; m++) {
               var block = itemMatches[m];
               var tMatch = block.match(/<title>([\s\S]*?)<\/title>/);
+              var lMatch = block.match(/<link>([\s\S]*?)<\/link>/);
               var pMatch = block.match(/<pubDate>([\s\S]*?)<\/pubDate>/);
               var sMatch = block.match(/<source[^>]*>([\s\S]*?)<\/source>/);
               var cleanTitle = tMatch ? decodeXmlEntities(tMatch[1]) : '';
+              var cleanLink = lMatch ? decodeXmlEntities(lMatch[1]) : '';
               if (cleanTitle) {
                 articles.push({
                   title: cleanTitle,
                   date: pMatch ? decodeXmlEntities(pMatch[1]).substring(0, 16) : '',
                   source: sMatch ? decodeXmlEntities(sMatch[1]) : 'News Feed',
+                  link: cleanLink,
+                  imageUrl: '',
                   timeframe: queries[qIdx].tf
                 });
               }
@@ -1043,12 +1387,18 @@
       }
     }
 
+    var baseLat = safeNum(userLat, 13.63);
+    var baseLon = safeNum(userLon, 79.42);
     var results = [];
     for (var i = 0; i < articles.length && results.length < 4; i++) {
       var art = articles[i];
-      var angle = (i + 1) * 1.35;
-      var pinLat = (parseFloat(userLat) || 13.63) + (0.014 * Math.cos(angle));
-      var pinLon = (parseFloat(userLon) || 79.42) + (0.014 * Math.sin(angle));
+      var angle = (i + 1) * 1.45;
+      var pinLat = baseLat + (0.015 * Math.cos(angle));
+      var pinLon = baseLon + (0.015 * Math.sin(angle));
+      var fallbackSearch = 'https://www.google.com/search?q=' + encodeURIComponent(art.title + ' ' + art.source);
+      var liveMapThumb = mapboxToken
+        ? ('https://api.mapbox.com/styles/v1/mapbox/streets-v12/static/pin-l-h+dc2626(' + pinLon.toFixed(5) + ',' + pinLat.toFixed(5) + ')/' + pinLon.toFixed(5) + ',' + pinLat.toFixed(5) + ',13,0/600x260@2x?access_token=' + encodeURIComponent(mapboxToken))
+        : '';
 
       results.push({
         uid: 'WEB-' + i + '-' + new Date().getTime(),
@@ -1058,6 +1408,8 @@
         title: art.title.length > 85 ? art.title.substring(0, 82) + '...' : art.title,
         subtitle: regionTerm + (stateTerm ? ', ' + stateTerm : '') + ' • ' + art.source + (art.date ? ' (' + art.date + ')' : ''),
         sourceLabel: 'Scraped Online News • ' + art.timeframe,
+        sourceUrl: art.link || fallbackSearch,
+        imageUrl: art.imageUrl || liveMapThumb,
         timeframe: art.timeframe,
         originType: 'Web News / FSSAI Raid',
         reportedCount: 1,
@@ -1070,74 +1422,71 @@
     }
     return results;
   }
-
-  // Locate nearby Food Testing Labs & FSSAI Offices using Mapbox Search Box API v1
   function fetchLabsAndFssaiOffices(searchTerm, cityName, stateName, userLat, userLon) {
     var pins = [];
-    var areaLabel = (cityName || stateName || 'India').split(',')[0].trim();
+    var areaLabel = String(cityName || stateName || 'India').split(',')[0].trim();
     var targets = [];
 
     if (searchTerm) {
       targets.push({ q: searchTerm + ' ' + areaLabel, type: searchTerm.toLowerCase().indexOf('fssai') !== -1 ? 'fssai' : 'lab' });
     } else {
       targets.push({ q: 'Food Testing Laboratory ' + areaLabel, type: 'lab' });
-      targets.push({ q: 'NABL Food Analytical Lab ' + (stateName || areaLabel), type: 'lab' });
+      targets.push({ q: 'NABL Food Lab ' + (stateName || areaLabel), type: 'lab' });
       targets.push({ q: 'FSSAI Food Safety Office ' + areaLabel, type: 'fssai' });
-      targets.push({ q: 'Food Safety Department Office ' + areaLabel, type: 'fssai' });
+      targets.push({ q: 'Food Safety Commissionerate ' + (stateName || areaLabel), type: 'fssai' });
     }
 
     var seenNames = {};
+    var nLat = parseFloat(userLat);
+    var nLon = parseFloat(userLon);
+    var proxParam = (!isNaN(nLon) && !isNaN(nLat) && nLat !== 0)
+      ? '&proximity=' + nLon + ',' + nLat
+      : '';
 
     if (mapboxToken) {
       for (var t = 0; t < targets.length; t++) {
         try {
-          var rm = new sn_ws.RESTMessageV2();
-          var url = 'https://api.mapbox.com/search/searchbox/v1/forward?q=' + encodeURIComponent(targets[t].q) +
-            '&country=IN&limit=3&access_token=' + encodeURIComponent(mapboxToken);
-          if (userLat && userLon) {
-            url += '&proximity=' + userLon + ',' + userLat;
-          }
-          rm.setEndpoint(url);
-          rm.setHttpMethod('GET');
-          rm.setHttpTimeout(5000);
-          var res = rm.execute();
-          if (res.getStatusCode() === 200) {
-            var body = JSON.parse(res.getBody());
-            var feats = body.features || [];
-            for (var j = 0; j < feats.length; j++) {
-              var props = feats[j].properties || {};
-              var coords = (feats[j].geometry && feats[j].geometry.coordinates) || [];
-              if (coords.length < 2) continue;
-
-              var shortName = String(props.name || '').trim();
-              if (!shortName || seenNames[shortName.toLowerCase()]) continue;
-              seenNames[shortName.toLowerCase()] = true;
+          var rmSb = new sn_ws.RESTMessageV2();
+          var sbUrl = 'https://api.mapbox.com/search/searchbox/v1/forward?q=' + encodeURIComponent(targets[t].q) +
+            '&country=IN&limit=3' + proxParam + '&access_token=' + encodeURIComponent(mapboxToken);
+          rmSb.setEndpoint(sbUrl);
+          rmSb.setHttpMethod('GET');
+          rmSb.setHttpTimeout(4500);
+          var resSb = rmSb.execute();
+          if (resSb.getStatusCode() === 200) {
+            var sbBody = JSON.parse(resSb.getBody()) || {};
+            var features = sbBody.features || [];
+            for (var j = 0; j < features.length; j++) {
+              var feat = features[j];
+              var props = feat.properties || {};
+              var coords = (feat.geometry && feat.geometry.coordinates) || [];
+              var name = String(props.name || '').trim();
+              if (!name || coords.length < 2 || seenNames[name.toLowerCase()]) continue;
+              seenNames[name.toLowerCase()] = true;
 
               var fLon = parseFloat(coords[0]);
               var fLat = parseFloat(coords[1]);
-              var isFssai = targets[t].type === 'fssai' ||
-                shortName.toLowerCase().indexOf('fssai') !== -1 ||
-                shortName.toLowerCase().indexOf('food safety') !== -1;
+              if (isNaN(fLat) || isNaN(fLon)) continue;
+              var isFssai = targets[t].type === 'fssai' || name.toLowerCase().indexOf('fssai') !== -1 || name.toLowerCase().indexOf('food safety') !== -1;
 
               pins.push({
                 uid: 'MB-FAC-' + pins.length + '-' + new Date().getTime(),
                 layer: isFssai ? 'fssai' : 'lab',
                 badgeType: isFssai ? 'fssai' : 'lab',
                 badgeLabel: isFssai ? 'FSSAI / Food Safety Office' : 'Food Testing Lab',
-                title: shortName,
-                subtitle: String(props.full_address || props.place_formatted || areaLabel),
-                sourceLabel: 'Mapbox Search Box Directory',
+                title: name,
+                subtitle: String(props.full_address || props.place_formatted || areaLabel).substring(0, 110),
+                sourceLabel: 'Mapbox Search Box POI Directory',
                 lat: fLat.toFixed(5),
                 lon: fLon.toFixed(5),
                 distanceKm: calcDistanceKm(userLat, userLon, fLat, fLon)
               });
             }
           }
-        } catch (e) {}
+        } catch (eSb) {}
       }
     }
 
-    // Supplement with NABL/FSSAI directory via Groq AI + Mapbox Forward Geocoding if sparse
     if (pins.length < 2) {
       try {
         var svc = new SafeBiteService();
@@ -1147,23 +1496,25 @@
         ], false);
 
         var facs = (aiRes && aiRes.facilities) || [];
+        var baseLat = safeNum(userLat, 13.63);
+        var baseLon = safeNum(userLon, 79.42);
         for (var f = 0; f < facs.length; f++) {
           var fac = facs[f];
-          if (!fac || !fac.name || seenNames[fac.name.toLowerCase()]) continue;
-          seenNames[fac.name.toLowerCase()] = true;
-          var geo = mapboxForwardPlace(fac.name + ' ' + areaLabel, userLat, userLon);
-          var gLat = geo ? geo.lat : ((parseFloat(userLat) || 13.63) + (0.018 * (f + 1)));
-          var gLon = geo ? geo.lon : ((parseFloat(userLon) || 79.42) + (0.015 * (f + 1)));
-          var isOffice = String(fac.type).toLowerCase() === 'fssai';
+          if (!fac || !fac.name || seenNames[String(fac.name).toLowerCase()]) continue;
+          seenNames[String(fac.name).toLowerCase()] = true;
+          var geo = forwardGeocodePlace(fac.name + ' ' + areaLabel, userLat, userLon);
+          var gLat = (geo && !isNaN(geo.lat)) ? geo.lat : (baseLat + (0.018 * (f + 1)));
+          var gLon = (geo && !isNaN(geo.lon)) ? geo.lon : (baseLon + (0.015 * (f + 1)));
+          var isOffice = String(fac.type || '').toLowerCase() === 'fssai';
 
           pins.push({
-            uid: 'AI-MB-' + f + '-' + new Date().getTime(),
+            uid: 'DIR-FAC-' + f + '-' + new Date().getTime(),
             layer: isOffice ? 'fssai' : 'lab',
             badgeType: isOffice ? 'fssai' : 'lab',
             badgeLabel: isOffice ? 'FSSAI / Food Safety Office' : 'NABL / FSSAI Food Lab',
-            title: fac.name,
-            subtitle: fac.address || (areaLabel + ', ' + stateName),
-            sourceLabel: 'FSSAI / NABL + Mapbox Geocode',
+            title: String(fac.name),
+            subtitle: String(fac.address || (areaLabel + ', ' + stateName)),
+            sourceLabel: 'FSSAI / NABL Regional Directory',
             lat: gLat.toFixed(5),
             lon: gLon.toFixed(5),
             distanceKm: calcDistanceKm(userLat, userLon, gLat, gLon)
@@ -1180,14 +1531,14 @@
     try { msgs = JSON.parse(gr.getValue('communication_log') || '[]') || []; } catch (e) {}
     return {
       sys_id: gr.getUniqueValue(),
-      number: gr.getValue('number'),
-      category: gr.getValue('category'),
-      shortDescription: gr.getValue('short_description'),
+      number: gr.getValue('number') || '',
+      category: gr.getValue('category') || '',
+      shortDescription: gr.getValue('short_description') || '',
       consumerEmail: gr.getValue('consumer_email') || '',
       state: gr.getValue('state') || 'new',
       mobileVerified: String(gr.getValue('mobile_verified')) === 'true' || gr.getValue('mobile_verified') == 1,
       verificationStage: gr.getValue('verification_stage') || 'submitted',
-      stageLabel: gr.verification_stage.getDisplayValue() || '1. Complaint Submitted',
+      stageLabel: safeDisplay(gr, 'verification_stage', '1. Complaint Submitted'),
       officialName: gr.getValue('assigned_official_name') || 'Jurisdiction FSO',
       messages: msgs
     };
@@ -1202,8 +1553,8 @@
     myGr.query();
     while (myGr.next()) {
       data.myTickets.push({
-        number: myGr.getValue('number'),
-        stageLabel: myGr.verification_stage.getDisplayValue() || 'Submitted'
+        number: myGr.getValue('number') || '',
+        stageLabel: safeDisplay(myGr, 'verification_stage', 'Submitted')
       });
     }
   }
@@ -1220,11 +1571,11 @@
       try { fl = JSON.parse(oq.getValue('coordination_flags') || '[]') || []; } catch (e) {}
       data.officerQueue.push({
         sys_id: oq.getUniqueValue(),
-        number: oq.getValue('number'),
-        productOrVendor: oq.getValue('product_or_vendor'),
-        shortDescription: oq.getValue('short_description'),
-        city: oq.getValue('city'),
-        pinCode: oq.getValue('pin_code'),
+        number: oq.getValue('number') || '',
+        productOrVendor: oq.getValue('product_or_vendor') || '',
+        shortDescription: oq.getValue('short_description') || '',
+        city: oq.getValue('city') || '',
+        pinCode: oq.getValue('pin_code') || '',
         consumerEmail: oq.getValue('consumer_email') || '',
         mobileVerified: String(oq.getValue('mobile_verified')) === 'true' || oq.getValue('mobile_verified') == 1,
         captureSource: oq.getValue('capture_source') || 'live_camera',
@@ -1237,7 +1588,6 @@
 
   if (!input || !input.action) return;
 
-  // Reverse-geocode Live GPS coordinates using Mapbox Geocoding v6 + fallbacks
   if (input.action === 'reverse_geocode') {
     var lat = parseFloat(input.lat);
     var lon = parseFloat(input.lon);
@@ -1252,38 +1602,34 @@
     var stateName = '';
     var postal = '';
 
-    // 1. Primary: Mapbox Geocoding API v6 Reverse
     if (mapboxToken) {
       try {
-        var rmMb = new sn_ws.RESTMessageV2();
-        var mbUrl = 'https://api.mapbox.com/search/geocode/v6/reverse?longitude=' + lon + '&latitude=' + lat + '&access_token=' + encodeURIComponent(mapboxToken);
-        rmMb.setEndpoint(mbUrl);
-        rmMb.setHttpMethod('GET');
-        rmMb.setHttpTimeout(5000);
-        var resMb = rmMb.execute();
-        if (resMb.getStatusCode() === 200) {
-          var mbBody = JSON.parse(resMb.getBody());
+        var rmMbRev = new sn_ws.RESTMessageV2();
+        var mbRevUrl = 'https://api.mapbox.com/search/geocode/v6/reverse?longitude=' + lon + '&latitude=' + lat + '&country=in&access_token=' + encodeURIComponent(mapboxToken);
+        rmMbRev.setEndpoint(mbRevUrl);
+        rmMbRev.setHttpMethod('GET');
+        rmMbRev.setHttpTimeout(5000);
+        var resMbRev = rmMbRev.execute();
+        if (resMbRev.getStatusCode() === 200) {
+          var mbBody = JSON.parse(resMbRev.getBody()) || {};
           var feats = mbBody.features || [];
-          if (feats.length > 0) {
-            var ctx = (feats[0].properties && feats[0].properties.context) || {};
+          if (feats.length > 0 && feats[0].properties && feats[0].properties.context) {
+            var ctx = feats[0].properties.context;
+            if (ctx.postcode && ctx.postcode.name) postal = String(ctx.postcode.name).replace(/\D/g, '');
             if (ctx.locality && ctx.locality.name) localityName = String(ctx.locality.name).trim();
             if (ctx.place && ctx.place.name) cityFinal = String(ctx.place.name).trim();
-            if (!cityFinal && localityName) cityFinal = localityName;
             if (ctx.district && ctx.district.name) districtName = String(ctx.district.name).replace(/\s+district$/i, '').trim();
             if (ctx.region && ctx.region.name) stateName = String(ctx.region.name).trim();
-            if (ctx.postcode && ctx.postcode.name) postal = String(ctx.postcode.name).replace(/\D/g, '');
 
-            if (!cityFinal && districtName) {
-              cityFinal = districtName;
-            } else if (cityFinal && districtName && districtName.toLowerCase().indexOf(cityFinal.toLowerCase()) === -1 && cityFinal.toLowerCase().indexOf(districtName.toLowerCase()) === -1) {
+            if (!cityFinal) cityFinal = localityName || districtName || stateName;
+            if (cityFinal && districtName && districtName.toLowerCase().indexOf(cityFinal.toLowerCase()) === -1 && cityFinal.toLowerCase().indexOf(districtName.toLowerCase()) === -1) {
               cityFinal = cityFinal + ', ' + districtName;
             }
           }
         }
-      } catch (eMb) {}
+      } catch (eMbRev) {}
     }
 
-    // 2. Secondary: BigDataCloud Reverse Geocode if Mapbox token is unset or incomplete
     if (!cityFinal || !postal) {
       try {
         var rmBdc = new sn_ws.RESTMessageV2();
@@ -1292,33 +1638,15 @@
         rmBdc.setHttpTimeout(5000);
         var resBdc = rmBdc.execute();
         if (resBdc.getStatusCode() === 200) {
-          var bdc = JSON.parse(resBdc.getBody());
+          var bdc = JSON.parse(resBdc.getBody()) || {};
           if (!localityName) localityName = String(bdc.locality || '').trim();
           if (!cityFinal) cityFinal = String(bdc.city || localityName || '').trim();
           if (!stateName) stateName = String(bdc.principalSubdivision || '').trim();
           if (!postal) postal = String(bdc.postcode || '').replace(/\D/g, '');
-
-          if (!districtName && bdc.localityInfo && bdc.localityInfo.administrative) {
-            var admins = bdc.localityInfo.administrative;
-            for (var a = 0; a < admins.length; a++) {
-              var desc = String(admins[a].description || '').toLowerCase();
-              var nm = String(admins[a].name || '').trim();
-              if (desc.indexOf('district') !== -1 && nm) {
-                districtName = nm.replace(/\s+district$/i, '');
-                break;
-              }
-            }
-          }
-          if (!cityFinal && districtName) {
-            cityFinal = districtName;
-          } else if (cityFinal && districtName && districtName.toLowerCase().indexOf(cityFinal.toLowerCase()) === -1 && cityFinal.toLowerCase().indexOf(districtName.toLowerCase()) === -1) {
-            cityFinal = cityFinal + ', ' + districtName;
-          }
         }
       } catch (eBdc) {}
     }
 
-    // 3. Tertiary: India Post Pincode Lookup if 6-digit PIN is still blank
     if (!postal) {
       var candidates = [localityName, cityFinal.split(',')[0].trim(), districtName];
       for (var cIdx = 0; cIdx < candidates.length && !postal; cIdx++) {
@@ -1334,7 +1662,7 @@
             var pinArr = JSON.parse(resPin.getBody());
             if (pinArr && pinArr[0] && pinArr[0].Status === 'Success' && pinArr[0].PostOffice && pinArr[0].PostOffice.length > 0) {
               postal = String(pinArr[0].PostOffice[0].Pincode || '').replace(/\D/g, '');
-              if (!cityFinal && pinArr[0].PostOffice[0].District) cityFinal = pinArr[0].PostOffice[0].District;
+              if (!cityFinal && pinArr[0].PostOffice[0].District) cityFinal = String(pinArr[0].PostOffice[0].District);
             }
           }
         } catch (ePin) {}
@@ -1347,10 +1675,9 @@
     return;
   }
 
-  // Dynamic Live-Location Hotspots + Mapbox Testing Labs & FSSAI Offices
   if (input.action === 'fetch_live_hotspots') {
-    var uLat = parseFloat(input.lat) || 0;
-    var uLon = parseFloat(input.lon) || 0;
+    var uLat = safeNum(input.lat, 0);
+    var uLon = safeNum(input.lon, 0);
     var uCity = String(input.city || '').trim();
     var uState = String(input.state || '').trim();
 
@@ -1368,16 +1695,18 @@
         if (st === 'inspection_in_progress') stLabel = 'Inspection in Progress';
         if (st === 'verified_hotspot') stLabel = 'Verified Hotspot';
 
-        var rawLat = parseFloat(prb.getValue('latitude')) || uLat;
-        var rawLon = parseFloat(prb.getValue('longitude')) || uLon;
+        var rawLat = safeNum(prb.getValue('latitude'), (uLat || 13.63));
+        var rawLon = safeNum(prb.getValue('longitude'), (uLon || 79.42));
         var approxLat = (Math.round(rawLat * 100) / 100).toFixed(2);
         var approxLon = (Math.round(rawLon * 100) / 100).toFixed(2);
 
         dbHotspots.push({
-          uid: 'DB-' + prb.getValue('number'),
+          uid: 'DB-' + (prb.getValue('number') || prb.getUniqueValue()),
           layer: 'hotspot',
           badgeType: st,
           badgeLabel: stLabel,
+		  sourceUrl: 'https://fssai.gov.in/cms/advisories.php',
+          imageUrl: data.heroImageUrl,
           title: (prb.getValue('category') || 'Food Safety') + ' (' + (prb.getValue('city') || uCity || 'Local Zone') + ')',
           subtitle: 'Pin: ' + (prb.getValue('pin_code') || 'Area') + ' • ' + (prb.getValue('radius_km') || '5') + ' km Surveillance Zone',
           sourceLabel: 'SafeBite Verified Complaint Cluster',
@@ -1405,11 +1734,10 @@
     return;
   }
 
-  // Search Mapbox for Food Testing Labs, FSSAI Offices, or another city
   if (input.action === 'search_map_facilities') {
     var qTerm = String(input.query || '').trim();
-    var uLat2 = parseFloat(input.lat) || 0;
-    var uLon2 = parseFloat(input.lon) || 0;
+    var uLat2 = safeNum(input.lat, 0);
+    var uLon2 = safeNum(input.lon, 0);
     var uCity2 = String(input.city || '').trim();
     var uState2 = String(input.state || '').trim();
 
@@ -1463,8 +1791,8 @@
     inc.setValue('description', f.description || '');
     inc.setValue('city', f.city || '');
     inc.setValue('pin_code', f.pinCode || '');
-    inc.setValue('latitude', f.latitude || 0);
-    inc.setValue('longitude', f.longitude || 0);
+    inc.setValue('latitude', safeNum(f.latitude, 0));
+    inc.setValue('longitude', safeNum(f.longitude, 0));
     inc.setValue('capture_source', 'live_camera');
     inc.setValue('device_fingerprint', f.deviceFingerprint || '');
     inc.setValue('image_dhash', f.imageDhash || '');
@@ -1477,11 +1805,11 @@
     var sysId = inc.insert();
 
     var saved = new GlideRecord('x_2352569_safebite_complaint');
-    if (saved.get(sysId)) {
+    if (sysId && saved.get(sysId)) {
       data.created = {
-        number: saved.getValue('number'),
-        officialName: saved.getValue('assigned_official_name'),
-        consumerEmail: saved.getValue('consumer_email')
+        number: saved.getValue('number') || '',
+        officialName: saved.getValue('assigned_official_name') || '',
+        consumerEmail: saved.getValue('consumer_email') || ''
       };
     }
     return;
@@ -1517,7 +1845,7 @@
 
   if (input.action === 'submit_inspection' && data.isOfficial) {
     var caseGr = new GlideRecord('x_2352569_safebite_complaint');
-    if (caseGr.get(input.sys_id)) {
+    if (input.sys_id && caseGr.get(input.sys_id)) {
       engine.recordOfficerInspection(caseGr, input.outcome, input.checklist, input.notes, '');
       data.inspectionSaved = true;
     }
@@ -1528,25 +1856,56 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-15 11:03:13</sys_created_on>
         <sys_id>0d1edea7c3c5171000c4d8ec05013149</sys_id>
-        <sys_mod_count>6</sys_mod_count>
+        <sys_mod_count>16</sys_mod_count>
         <sys_name>SafeBite Complaints &amp; Hotspots</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sp_widget_0d1edea7c3c5171000c4d8ec05013149</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-15 12:16:21</sys_updated_on>
+        <sys_updated_on>2026-12-16 16:28:57</sys_updated_on>
         <template><![CDATA[<div class="sb-page">
   <!-- Centered Header -->
-  <div class="sb-header">
-    <div class="sb-brand-lockup">
-      <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="{{data.portalTitle}}" class="sb-hero-logo">
-      <div class="sb-eyebrow-pill">
-        <span>{{data.portalTitle}} • Verified Intake &amp; Mapbox Intelligence</span>
+  <div class="sb-hero-split">
+    <div class="sb-hero-left">
+      <div class="sb-brand-lockup">
+        <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="{{data.portalTitle}}" class="sb-hero-logo">
+        <div class="sb-eyebrow-pill">
+          <span>{{data.portalTitle || 'SafeBite'}} • Citizen Reporting &amp; Risk Mapping</span>
+        </div>
+      </div>
+
+      <h1 class="sb-page-title">Food Safety Complaints &amp; Hotspots</h1>
+
+      <div class="sb-page-sub-box">
+        <p class="sb-page-sub">
+          Report suspected food adulteration or hygiene violations with <strong>live camera evidence and GPS pinning</strong>—and inspect <strong>real-time regional safety hotspots</strong>, nearby NABL labs, and FSSAI offices.
+        </p>
+      </div>
+
+      <div class="sb-hero-highlights">
+        <span class="sb-hl-chip">✓ Live Photo Verification</span>
+        <span class="sb-hl-chip">✓ GPS Hotspot Mapping</span>
+        <span class="sb-hl-chip">✓ Nearby NABL &amp; FSSAI</span>
       </div>
     </div>
-    <h1 class="sb-page-title">Food Safety Complaints &amp; Hotspots</h1>
-    <p class="sb-page-sub">Verify your mobile via OTP, capture live GPS &amp; camera evidence, track 4-stage inspection progress, and explore live Mapbox hotspot zones, food testing labs, and FSSAI offices.</p>
+
+    <div class="sb-hero-right">
+      <div class="sb-hero-img-card">
+        <img ng-src="{{data.heroImageUrl}}"
+             alt="Food Safety Complaints and Regional Hotspots"
+             class="sb-hero-photo"
+             width="640"
+             height="400"
+             loading="eager"
+             fetchpriority="high"
+             decoding="async">
+        <div class="sb-hero-badge">
+          <span class="sb-hero-badge-dot"></span>
+          <span>Live Hotspot Tracking</span>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Mode Switcher -->
@@ -1572,7 +1931,7 @@
         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>
       </svg>
       <div class="sb-seg-title">Hotspots &amp; Labs Map</div>
-      <div class="sb-seg-hint">Mapbox Live Area &amp; Labs</div>
+      <div class="sb-seg-hint">Live Area + Labs + FSSAI</div>
     </button>
 
     <button type="button" class="sb-seg-card" ng-if="data.isOfficial" ng-class="{'is-selected': c.tab === 'officer'}" ng-click="c.setTab('officer')">
@@ -1683,7 +2042,7 @@
         <div class="sb-otp-err" ng-if="c.otpState.error">{{c.otpState.error}}</div>
       </div>
 
-      <!-- STEP 2: CONTACT GMAIL, MAPBOX LIVE GPS AUTO-FILL & LIVE CAMERA -->
+      <!-- STEP 2: CONTACT GMAIL, LIVE GPS AUTO-FILL & LIVE CAMERA -->
       <div class="sb-form-grid sb-section-gap">
         <div class="sb-form-group">
           <label class="sb-lbl">Your Gmail / Email Address (For Official Updates) *</label>
@@ -1719,7 +2078,7 @@
 
         <div class="sb-form-group sb-span-2">
           <div class="sb-gps-hdr">
-            <label class="sb-lbl">Live Submission GPS Coordinates (Mapbox Reverse-Geocode Auto-Fill) *</label>
+            <label class="sb-lbl">Live Submission GPS Coordinates (Auto-Fills City/District &amp; Pin Code) *</label>
             <span class="sb-perm-pill" ng-class="{'is-granted': c.geoPermState === 'granted', 'is-denied': c.geoPermState === 'denied'}">
               GPS Permission: {{c.geoPermState || 'checking'}}
             </span>
@@ -1736,12 +2095,12 @@
 
         <div class="sb-form-group">
           <label class="sb-lbl">City / District *</label>
-          <input type="text" class="sb-input" ng-model="c.form.city" placeholder="Auto-filled via Mapbox GPS">
+          <input type="text" class="sb-input" ng-model="c.form.city" placeholder="Auto-filled from GPS">
         </div>
 
         <div class="sb-form-group">
           <label class="sb-lbl">Pin Code *</label>
-          <input type="text" class="sb-input" ng-model="c.form.pinCode" placeholder="Auto-filled via Mapbox GPS">
+          <input type="text" class="sb-input" ng-model="c.form.pinCode" placeholder="Auto-filled from GPS">
         </div>
 
         <div class="sb-form-group sb-span-2">
@@ -1860,18 +2219,15 @@
   </div>
 
   <!-- =========================================================
-       TAB 3: MAPBOX LIVE HOTSPOTS, TESTING LABS & FSSAI OFFICE MAP
+       TAB 3: DYNAMIC LIVE-LOCATION HOTSPOTS, LABS & FSSAI OFFICE MAP
        ========================================================= -->
   <div ng-if="c.tab === 'hotspots'">
-    <div class="sb-error-banner" ng-if="!data.mapboxToken">
-      <strong>Mapbox Token Missing:</strong> Create System Property <code>x_2352569_safebite.mapbox_token</code> with your Mapbox public token (<code>pk.eyJ...</code>) to enable Mapbox rendering and search.
-    </div>
-
-    <div class="sb-privacy-banner" ng-if="data.mapboxToken">
+    <!-- Live Location & Privacy Status Strip -->
+    <div class="sb-privacy-banner">
       <div class="sb-loc-bar">
         <div>
-          <strong>Mapbox Regional Intelligence ({{c.mapCenter.city || 'Detecting Your Location...'}}):</strong>
-          <span>Displays verified local complaint clusters, web-scraped enforcement alerts, NABL/FSSAI food testing labs, and FSSAI offices near you. Citizen identities stay anonymized.</span>
+          <strong>Live Regional Intelligence ({{c.mapCenter.city || 'Detecting Your Location...'}}):</strong>
+          <span>Combines verified local database complaints with real-time &amp; past online enforcement news. Citizen identities remain anonymized.</span>
         </div>
         <button type="button" class="sb-secondary-btn" ng-click="c.refreshLiveArea()" ng-disabled="c.loadingMapData">
           {{c.loadingMapData ? 'Scanning Area...' : 'Use My Live GPS'}}
@@ -1879,7 +2235,7 @@
       </div>
     </div>
 
-    <!-- Interactive Mapbox Card -->
+    <!-- Map Card with Search for Food Testing Labs & FSSAI Offices -->
     <div class="sb-main-card sb-section-gap">
       <div class="sb-map-search-box">
         <div class="sb-search-row">
@@ -1890,11 +2246,11 @@
             <input type="text"
                    class="sb-field"
                    ng-model="c.mapSearchQuery"
-                   placeholder="Search Food Testing Labs, FSSAI Offices, or another city via Mapbox..."
+                   placeholder="Search Food Testing Labs, FSSAI Offices, or another city..."
                    ng-keypress="$event.keyCode === 13 && c.searchMapFacilities()">
           </div>
           <button type="button" class="sb-primary-btn" ng-click="c.searchMapFacilities()" ng-disabled="c.searchingMap">
-            {{c.searchingMap ? 'Searching...' : 'Search Mapbox'}}
+            {{c.searchingMap ? 'Searching...' : 'Search Map'}}
           </button>
         </div>
 
@@ -1917,7 +2273,7 @@
         </div>
       </div>
 
-      <!-- Active Selected Marker Header -->
+      <!-- Active Selected Pin Header -->
       <div class="sb-map-hdr" ng-if="c.activePin">
         <div>
           <span class="sb-hs-badge" ng-class="'is-' + c.activePin.badgeType">
@@ -1929,27 +2285,46 @@
             <span ng-if="c.activePin.distanceKm >= 0"> • <strong>~{{c.activePin.distanceKm}} km</strong> from your location</span>
           </div>
         </div>
-        <a ng-href="{{c.activePin.directionsUrl}}" target="_blank" rel="noopener" class="sb-secondary-btn" style="display:inline-flex;align-items:center;text-decoration:none;">
+        <a ng-href="{{c.activePin.externalMapUrl}}" target="_blank" rel="noopener" class="sb-secondary-btn" style="display:inline-flex;align-items:center;text-decoration:none;">
           Get Directions ↗
         </a>
       </div>
 
-      <!-- Mapbox GL JS Interactive Vector Canvas + Static Multi-Pin Fallback -->
+      <!-- Multi-Pin Mapbox Viewport + CSP-Proof Interactive Canvas Radar Map -->
       <div class="sb-map-frame">
-        <div id="sb-mapbox-canvas" class="sb-mapbox-gl-div" ng-show="!c.useStaticMap"></div>
+        <img ng-if="data.hasMapbox && c.mapboxStaticUrl && !c.mapboxImgFailed"
+             ng-src="{{c.mapboxStaticUrl}}"
+             alt="SafeBite Mapbox Regional Map"
+             class="sb-mapbox-img"
+             onerror="angular.element(this).scope().c.onMapboxError()">
 
-        <img ng-if="c.useStaticMap && c.staticMapUrl"
-             ng-src="{{c.staticMapUrl}}"
-             alt="Mapbox Regional Safety & Facilities Map"
-             class="sb-mapbox-static-img">
+        <canvas id="sb-radar-canvas"
+                ng-if="!data.hasMapbox || c.mapboxImgFailed"
+                class="sb-radar-canvas"
+                ng-click="c.onCanvasClick($event)"></canvas>
 
+        <!-- Zoom Controls -->
+        <div class="sb-zoom-stack">
+          <button type="button" class="sb-zoom-btn" ng-click="c.zoomIn()" title="Zoom In">+</button>
+          <button type="button" class="sb-zoom-btn" ng-click="c.zoomOut()" title="Zoom Out">−</button>
+        </div>
+
+        <!-- Active Pin Overlay Chip -->
         <div class="sb-map-overlay-chip" ng-if="c.activePin">
           <span class="sb-mp-dot" ng-class="'is-' + c.activePin.badgeType"></span>
           <span>{{c.activePin.title}}</span>
         </div>
+
+        <!-- Map Pin Legend -->
+        <div class="sb-map-legend">
+          <span><i class="sb-lg-dot" style="background:#DC2626;"></i> Hotspot</span>
+          <span><i class="sb-lg-dot" style="background:#0284C7;"></i> Lab</span>
+          <span><i class="sb-lg-dot" style="background:#059669;"></i> FSSAI</span>
+          <span><i class="sb-lg-dot" style="background:#0F172A;"></i> You</span>
+        </div>
       </div>
 
-      <!-- Clickable Pin Cards Below Map -->
+      <!-- Clickable Pin Selector List Below Map -->
       <div class="sb-pin-strip" ng-if="c.filteredPins().length > 0">
         <div class="sb-pin-item"
              ng-repeat="p in c.filteredPins() track by p.uid"
@@ -1966,7 +2341,7 @@
       </div>
 
       <div class="sb-empty-box" ng-if="!c.loadingMapData && c.filteredPins().length === 0">
-        No markers found in this layer for the current area. Search for a lab, FSSAI office, or city above.
+        No markers found in this filter layer for the current region. Try searching another city or switching to <strong>All Markers</strong>.
       </div>
     </div>
 
@@ -1989,6 +2364,15 @@
           </div>
 
           <h3 class="sb-alert-title">{{h.title}}</h3>
+
+          <div class="sb-hotspot-media" ng-if="h.imageUrl">
+            <img ng-src="{{h.imageUrl}}"
+                 alt="{{h.title}}"
+                 class="sb-hotspot-photo"
+                 loading="lazy"
+                 onerror="this.parentElement.style.display='none'">
+          </div>
+
           <p class="sb-hs-desc">{{h.summaryText}}</p>
 
           <div class="sb-dual-stats">
@@ -2000,6 +2384,17 @@
               <span class="sb-ds-lbl">CONFIRMED / INCIDENTS</span>
               <strong class="sb-ds-val">{{h.confirmedCount}} / {{h.reportedCount}}</strong>
             </div>
+          </div>
+
+          <div class="sb-hotspot-footer-actions">
+            <span class="sb-hotspot-dist" ng-if="h.distanceKm >= 0">{{h.distanceKm}} km away</span>
+            <a ng-href="{{h.sourceUrl || ('https://www.google.com/search?q=' + (h.title || '') + ' FSSAI')}}"
+               target="_blank"
+               rel="noopener noreferrer"
+               class="sb-source-link"
+               ng-click="$event.stopPropagation()">
+              Official Source ↗
+            </a>
           </div>
         </div>
       </div>
