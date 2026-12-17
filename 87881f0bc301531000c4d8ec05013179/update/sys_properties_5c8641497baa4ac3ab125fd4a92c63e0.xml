@@ -20,7 +20,7 @@
         <sys_updated_by>admin</sys_updated_by>
         <sys_updated_on>2026-12-17 12:52:26</sys_updated_on>
         <type>string</type>
-        <value>konnectfest.servicenow+fso.default@gmail.com</value>
+        <value/>
         <write_roles>x_2352569_safebite.admin</write_roles>
     </sys_properties>
     <sys_translated_text action="delete_multiple" query="documentkey=5c8641497baa4ac3ab125fd4a92c63e0"/>

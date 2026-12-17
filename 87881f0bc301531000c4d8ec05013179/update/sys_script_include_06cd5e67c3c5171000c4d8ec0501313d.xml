@@ -54,11 +54,10 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     _generateSecureCode: function() {
-        var chars = '0123456789';
+        // Scoped-safe secure random (Packages.* is blocked in scoped apps)
         var code = '';
-        var bytes = new Packages.java.security.SecureRandom();
         for (var i = 0; i < 6; i++) {
-            code += chars.charAt(bytes.nextInt(10));
+            code += String(GlideSecureRandomUtil.getSecureRandomIntBound(10));
         }
         return code;
     },
@@ -118,7 +117,7 @@ SafeBiteComplaintEngine.prototype = {
         otpGr.initialize();
         otpGr.setValue('phone_number', digits);
         otpGr.setValue('user', userId);
-        otpGr.setValue('otp_salt', salt);
+        otpGr.setValue('salt', salt);
         otpGr.setValue('otp_hash', hash);
         otpGr.setValue('attempts', 0);
         otpGr.setValue('verified', false);
@@ -174,7 +173,7 @@ SafeBiteComplaintEngine.prototype = {
         }
 
         var expectedHash = String(otpGr.getValue('otp_hash') || '');
-        var actualHash = this._hashOtp(code, otpGr.getValue('otp_salt'), secret);
+        var actualHash = this._hashOtp(code, otpGr.getValue('salt'), secret);
         if (actualHash !== expectedHash) {
             attempts++;
             otpGr.setValue('attempts', attempts);
