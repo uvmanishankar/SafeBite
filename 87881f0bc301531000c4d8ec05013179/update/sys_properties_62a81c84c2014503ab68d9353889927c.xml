@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_properties">
+    <sys_properties action="INSERT_OR_UPDATE">
+        <choices/>
+        <description>Secret key mixed into OTP hashes (SHA-256 of secret|salt|phone|code|user). OTP sending fails closed while this is empty.</description>
+        <ignore_cache>false</ignore_cache>
+        <is_private>true</is_private>
+        <name>x_2352569_safebite.otp_secret</name>
+        <read_roles/>
+        <suffix>otp_secret</suffix>
+        <sys_class_name>sys_properties</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-17 04:06:18</sys_created_on>
+        <sys_id>62a81c84c2014503ab68d9353889927c</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_2352569_safebite.otp_secret</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_properties_62a81c84c2014503ab68d9353889927c</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-17 04:06:18</sys_updated_on>
+        <type>password2</type>
+        <value/>
+        <write_roles>x_2352569_safebite.admin</write_roles>
+    </sys_properties>
+    <sys_translated_text action="delete_multiple" query="documentkey=62a81c84c2014503ab68d9353889927c"/>
+</record_update>

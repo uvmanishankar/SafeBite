@@ -28,6 +28,8 @@
         <rest_variables/>
         <role_conditions/>
         <script><![CDATA[(function executeRule(current, previous) {
+    // BEFORE update: only append the status message to the communication log.
+    // The notification event is fired by the after-update rule "Fire Consumer Update Event".
     var stateLabel = current.state.getDisplayValue();
     var engine = new SafeBiteComplaintEngine();
     var note = 'Status updated to "' + stateLabel + '".';
@@ -38,11 +40,8 @@
         note += ' Official Note: ' + current.getValue('resolution_notes');
     }
     engine.appendMessage(current, 'official', current.getValue('assigned_official_name') || 'Food Safety Officer', note);
-    current.setWorkflow(false);
-    current.update();
-
-    gs.eventQueue('x_2352569_safebite.complaint.updated', current, current.getValue('consumer_email'), stateLabel);
-})(current, previous);]]></script>
+})(current, previous);
+]]></script>
         <sys_class_name>sys_script</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-17 02:48:42</sys_created_on>
@@ -59,7 +58,7 @@
         <sys_updated_by>admin</sys_updated_by>
         <sys_updated_on>2026-12-17 02:48:42</sys_updated_on>
         <template/>
-        <when>after</when>
+        <when>before</when>
     </sys_script>
     <sys_translated_text action="delete_multiple" query="documentkey=ac810fc0c3551b1000c4d8ec0501312e"/>
 </record_update>

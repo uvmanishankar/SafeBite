@@ -12,7 +12,7 @@
         <script><![CDATA[var SafeBiteService = Class.create();
 SafeBiteService.prototype = {
     initialize: function() {
-        var key = gs.getProperty('x_2352569_safebite.groq_api_key', '') || gs.getProperty('groq_api_key', '');
+        var key = gs.getProperty('x_2352569_safebite.groq_api_key_secure', '') || gs.getProperty('x_2352569_safebite.groq_api_key', '') || gs.getProperty('groq_api_key', '');
         this.groqApiKey = String(key || '').trim();
         this.groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
         this.groqModelsEndpoint = 'https://api.groq.com/openai/v1/models';

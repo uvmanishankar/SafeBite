@@ -40,8 +40,7 @@
         introMsg += ' Grouped into regional investigation cluster (5 km radius).';
     }
     engine.appendMessage(current, 'system', 'SafeBite Trust Engine', introMsg);
-
-    gs.eventQueue('x_2352569_safebite.complaint.assigned', current, current.getValue('assigned_official_email'), current.getValue('number'));
+    // Assignment notification is fired by the after-insert rule "Notify Assigned Official"
 })(current, previous);]]></script>
         <sys_class_name>sys_script</sys_class_name>
         <sys_created_by>admin</sys_created_by>

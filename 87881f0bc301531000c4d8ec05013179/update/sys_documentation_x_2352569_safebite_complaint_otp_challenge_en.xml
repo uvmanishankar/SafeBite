@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_documentation element="otp_challenge" label="OTP Challenge" language="en" table="x_2352569_safebite_complaint">
+        <sys_documentation action="INSERT_OR_UPDATE">
+            <element>otp_challenge</element>
+            <help/>
+            <hint/>
+            <label>OTP Challenge</label>
+            <language>en</language>
+            <name>x_2352569_safebite_complaint</name>
+            <plural>OTP Challenges</plural>
+            <sys_class_name>sys_documentation</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:00</sys_created_on>
+            <sys_id>c3833c0d4996442987401a771fa68ebe</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>OTP Challenge</sys_name>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_documentation_x_2352569_safebite_complaint_otp_challenge_en</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:00</sys_updated_on>
+            <url/>
+            <url_target/>
+        </sys_documentation>
+    </sys_documentation>
+</record_update>

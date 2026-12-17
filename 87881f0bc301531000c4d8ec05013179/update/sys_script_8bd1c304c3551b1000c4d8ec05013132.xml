@@ -30,17 +30,33 @@
         <script><![CDATA[(function executeRule(current, previous) {
     var targetState = current.getValue('state');
     var resSummary = current.getValue('resolution_summary') || ('Resolved under regional hotspot investigation ' + current.getValue('number'));
+    var inspectedOutcomes = ['substantiated', 'inconclusive', 'unsubstantiated'];
+    var engine = new SafeBiteComplaintEngine();
 
     var child = new GlideRecord('x_2352569_safebite_complaint');
     child.addQuery('problem', current.getUniqueValue());
     child.addQuery('state', 'NOT IN', 'completed,cancelled');
     child.query();
     while (child.next()) {
-        child.setValue('state', targetState);
-        child.setValue('resolution_notes', resSummary);
-        child.update(); // Triggers BR 2 to notify every impacted consumer via email
+        var outcome = child.getValue('inspection_outcome') || '';
+        if (outcome === 'malicious') {
+            continue; // never touch malicious/fabricated complaints
+        }
+        var uninspected = (outcome === '' || outcome === 'pending');
+        var highRisk = (child.getValue('trust_risk_level') === 'high');
+
+        if (inspectedOutcomes.indexOf(outcome) !== -1 || (uninspected && !highRisk)) {
+            child.setValue('state', targetState);
+            child.setValue('resolution_notes', resSummary);
+            child.update(); // Before/after update rules append the note and notify the consumer
+        } else if (uninspected && highRisk) {
+            engine.appendMessage(child, 'system', 'SafeBite',
+                'Parent problem resolved; complaint retained for officer review due to high trust risk');
+            child.update();
+        }
     }
-})(current, previous);]]></script>
+})(current, previous);
+]]></script>
         <sys_class_name>sys_script</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-17 02:50:01</sys_created_on>

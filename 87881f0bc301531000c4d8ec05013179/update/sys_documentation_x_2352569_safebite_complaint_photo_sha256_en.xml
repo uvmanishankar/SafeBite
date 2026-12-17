@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_documentation element="photo_sha256" label="Photo SHA-256" language="en" table="x_2352569_safebite_complaint">
+        <sys_documentation action="INSERT_OR_UPDATE">
+            <element>photo_sha256</element>
+            <help/>
+            <hint/>
+            <label>Photo SHA-256</label>
+            <language>en</language>
+            <name>x_2352569_safebite_complaint</name>
+            <plural>Photo SHA-256s</plural>
+            <sys_class_name>sys_documentation</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:00</sys_created_on>
+            <sys_id>719ef1d26b4d475d9d24ed9a52a6d3d1</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>Photo SHA-256</sys_name>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_documentation_x_2352569_safebite_complaint_photo_sha256_en</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:00</sys_updated_on>
+            <url/>
+            <url_target/>
+        </sys_documentation>
+    </sys_documentation>
+</record_update>
