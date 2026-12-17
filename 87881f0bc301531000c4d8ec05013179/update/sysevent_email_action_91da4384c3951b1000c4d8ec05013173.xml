@@ -50,7 +50,7 @@
 <table role="presentation" border="0" cellspacing="0" cellpadding="0">
 <tbody>
 <tr>
-<td style="vertical-align: middle; padding-right: 12px;"><img style="display: block; border-radius: 10px; border: 1.5px solid #334155; background-color: #f5efe6;" src="https://YOUR_INSTANCE/YOUR_LOGO_FILENAME" alt="SafeBite" width="40" height="40"></td>
+<td style="vertical-align: middle; padding-right: 12px;"><img style="display: block; border-radius: 10px; border: 1.5px solid #334155; background-color: #f5efe6;" src="https://dev520161.service-now.com/x_2352569_safebite.foodhotspots.png" alt="SafeBite" width="40" height="40"></td>
 <td style="vertical-align: middle;">
 <div style="color: #ffffff; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1;">SafeBite</div>
 <div style="color: #6ee7b7; font-size: 11px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 2px;">Food Safety &amp; AI &bull; Status Update</div>
@@ -94,7 +94,7 @@
 <table role="presentation" border="0" cellspacing="0" cellpadding="0">
 <tbody>
 <tr>
-<td style="background-color: #059669; border-radius: 8px;"><a style="display: inline-block; padding: 11px 20px; color: #ffffff; font-size: 13px; font-weight: bold; text-decoration: none;" href="https://YOUR_INSTANCE/safebite?id=safebite_complaints"> Track Complaint Status &rarr; </a></td>
+<td style="background-color: #059669; border-radius: 8px;"><a style="display: inline-block; padding: 11px 20px; color: #ffffff; font-size: 13px; font-weight: bold; text-decoration: none;" href="https://dev520161.service-now.com/safebite?id=safebite_complaints"> Track Complaint Status &rarr; </a></td>
 </tr>
 </tbody>
 </table>

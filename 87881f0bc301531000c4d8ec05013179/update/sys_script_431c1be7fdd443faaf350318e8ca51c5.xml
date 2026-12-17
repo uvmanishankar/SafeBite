@@ -12,8 +12,8 @@
         <change_fields>false</change_fields>
         <client_callable>false</client_callable>
         <collection>x_2352569_safebite_complaint</collection>
-        <condition>!current.assigned_official_email.nil()</condition>
-        <description>Queues x_2352569_safebite.complaint.assigned (parm1 = assigned official email, parm2 = complaint number).</description>
+        <condition/>
+        <description>Queues consumer confirmation (complaint.updated with ticket ID) and x_2352569_safebite.complaint.assigned (parm1 = assigned official email, parm2 = complaint number).</description>
         <execute_function>false</execute_function>
         <filter_condition/>
         <is_rest>false</is_rest>
@@ -28,9 +28,18 @@
         <rest_variables/>
         <role_conditions/>
         <script><![CDATA[(function executeRule(current, previous) {
+    var number = current.getValue('number');
+
+    // Consumer confirmation: email the complaint/ticket ID for tracking
+    var consumerEmail = current.getValue('consumer_email');
+    if (consumerEmail) {
+        gs.eventQueue('x_2352569_safebite.complaint.updated', current, consumerEmail, 'Received - Ticket ' + number);
+    }
+
+    // Officer assignment alert
     var email = current.getValue('assigned_official_email');
     if (!email) return;
-    gs.eventQueue('x_2352569_safebite.complaint.assigned', current, email, current.getValue('number'));
+    gs.eventQueue('x_2352569_safebite.complaint.assigned', current, email, number);
 })(current, previous);
 ]]></script>
         <sys_class_name>sys_script</sys_class_name>
