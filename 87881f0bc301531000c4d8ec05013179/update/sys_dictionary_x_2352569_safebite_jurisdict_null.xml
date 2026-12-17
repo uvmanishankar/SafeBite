@@ -2,7 +2,7 @@
     <sys_dictionary action="INSERT_OR_UPDATE" element="" table="x_2352569_safebite_jurisdict">
         <active>true</active>
         <array>false</array>
-        <attributes>enforce_dot_walk_cross_scope_access=true</attributes>
+        <attributes/>
         <audit>false</audit>
         <calculation><![CDATA[(function calculatedFieldValue(current) {
 
@@ -58,7 +58,7 @@
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
-        <sys_update_name>sys_dictionary_x_2352569_safebite_jurisdict_null</sys_update_name>
+        <sys_update_name>sys_dictionary_x_2352569_safebite_jurisdict_NULL</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
         <sys_updated_on>2026-12-15 12:23:52</sys_updated_on>
         <table_reference>false</table_reference>

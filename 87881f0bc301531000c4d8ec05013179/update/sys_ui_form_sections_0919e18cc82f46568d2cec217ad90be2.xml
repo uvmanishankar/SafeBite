@@ -3,16 +3,30 @@
         <sys_ui_form_section action="INSERT_OR_UPDATE">
             <position>0</position>
             <sys_created_by>admin</sys_created_by>
-            <sys_created_on>2026-12-15 12:23:59</sys_created_on>
+            <sys_created_on>2026-12-17 03:04:17</sys_created_on>
             <sys_domain>global</sys_domain>
             <sys_domain_path>/</sys_domain_path>
             <sys_id>47fb8d7cb43d48fd9984f2ac4d70ee27</sys_id>
             <sys_mod_count>0</sys_mod_count>
             <sys_overrides/>
             <sys_ui_form display_value="x_2352569_safebite_complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">0919e18cc82f46568d2cec217ad90be2</sys_ui_form>
-            <sys_ui_section display_value="">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
             <sys_updated_by>admin</sys_updated_by>
-            <sys_updated_on>2026-12-15 12:23:59</sys_updated_on>
+            <sys_updated_on>2026-12-17 03:04:17</sys_updated_on>
+        </sys_ui_form_section>
+        <sys_ui_form_section action="INSERT_OR_UPDATE">
+            <position>1</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 03:04:17</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_id>e8c05e7303394292b8ce7fbe0b017cb3</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_overrides/>
+            <sys_ui_form display_value="x_2352569_safebite_complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">0919e18cc82f46568d2cec217ad90be2</sys_ui_form>
+            <sys_ui_section display_value="">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 03:04:17</sys_updated_on>
         </sys_ui_form_section>
         <sys_ui_form action="INSERT_OR_UPDATE">
             <name>x_2352569_safebite_complaint</name>
