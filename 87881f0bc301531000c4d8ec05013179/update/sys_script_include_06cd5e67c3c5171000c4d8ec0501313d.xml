@@ -63,7 +63,8 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     _generateSalt: function() {
-        return GlideGuid.generate();
+        // Scoped-safe salt (GlideGuid is blocked in scoped apps)
+        return String(GlideSecureRandomUtil.getSecureRandomString(32));
     },
 
     sendMobileOtp: function(rawPhone) {
