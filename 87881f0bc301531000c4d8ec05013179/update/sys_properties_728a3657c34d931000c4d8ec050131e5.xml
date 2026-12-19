@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_properties">
+    <sys_properties action="INSERT_OR_UPDATE">
+        <choices/>
+        <description/>
+        <ignore_cache>false</ignore_cache>
+        <is_private>false</is_private>
+        <name>x_2352569_safebite.test_food_photos_v1</name>
+        <read_roles/>
+        <suffix>x_2352569_safebite</suffix>
+        <sys_class_name>sys_properties</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 18:21:30</sys_created_on>
+        <sys_id>728a3657c34d931000c4d8ec050131e5</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_2352569_safebite.test_food_photos_v1</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_properties_728a3657c34d931000c4d8ec050131e5</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 18:21:30</sys_updated_on>
+        <type>string</type>
+        <value>{"milk-water":"https://images.openfoodfacts.org/images/products/890/126/207/0010/front_en.11.400.jpg","milk-detergent":"https://images.openfoodfacts.org/images/products/890/164/892/0328/front_en.3.400.jpg","ghee-vanaspati":"https://images.openfoodfacts.org/images/products/890/410/946/5284/front_en.12.400.jpg","turmeric-metanil":"https://images.openfoodfacts.org/images/products/080/078/300/0088/front_en.3.400.jpg","chilli-brick":"https://images.openfoodfacts.org/images/products/890/800/148/7092/front_en.5.400.jpg","pepper-papaya":"https://images.openfoodfacts.org/images/products/060/448/568/5235/front_en.3.400.jpg","honey-sugar":"https://images.openfoodfacts.org/images/products/890/120/703/5364/front_en.40.400.jpg","tea-dye":"https://images.openfoodfacts.org/images/products/500/016/900/9536/front_en.25.400.jpg","cumin-grass":"https://images.openfoodfacts.org/images/products/698/249/470/1059/front_en.11.400.jpg","salt-chalk":"https://images.openfoodfacts.org/images/products/001/116/115/2026/front_en.4.400.jpg"}</value>
+        <write_roles/>
+    </sys_properties>
+    <sys_translated_text action="delete_multiple" query="documentkey=728a3657c34d931000c4d8ec050131e5"/>
+</record_update>

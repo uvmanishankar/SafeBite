@@ -1,0 +1,569 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function() {
+  var c = this;
+  c.tab = 'queue';
+  c.searchText = '';
+  c.activeCase = null;
+  c.jForm = null;
+  c.outcome = 'unsubstantiated';
+  c.notes = '';
+  c.checklist = {
+    locationConfirmed: true,
+    issueObserved: false,
+    storageChecked: true,
+    sampleTested: false
+  };
+
+  function showFeedback(res) {
+    c.msgOk = (res && res.data && res.data.actionOk) || '';
+    c.msgErr = (res && res.data && res.data.actionError) || '';
+  }
+
+  c.openCase = function(row) {
+    c.activeCase = row;
+    c.outcome = 'unsubstantiated';
+    c.notes = '';
+    c.checklist = {
+      locationConfirmed: true,
+      issueObserved: false,
+      storageChecked: true,
+      sampleTested: false
+    };
+  };
+
+  c.submitInspection = function() {
+    if (!c.activeCase || !c.notes) return;
+    c.saving = true;
+    c.server.get({
+      action: 'submit_inspection',
+      sys_id: c.activeCase.sys_id,
+      outcome: c.outcome,
+      checklist: c.checklist,
+      notes: c.notes
+    }).then(function(res) {
+      c.saving = false;
+      showFeedback(res);
+      if (res.data && !res.data.actionError) {
+        c.activeCase = null;
+      }
+    }, function() {
+      c.saving = false;
+      c.msgErr = 'Failed to submit inspection report.';
+    });
+  };
+
+  c.updateHotspot = function(p) {
+    c.server.get({
+      action: 'update_hotspot',
+      sys_id: p.sys_id,
+      hotspotStatus: p.hotspotStatus
+    }).then(showFeedback);
+  };
+
+  c.newJurisdiction = function() {
+    c.jForm = { city: '', pinCode: '', officialName: '', officialEmail: '', latitude: '', longitude: '', active: true };
+  };
+
+  c.editJurisdiction = function(j) {
+    c.jForm = angular.copy(j);
+  };
+
+  c.saveJurisdiction = function() {
+    if (!c.jForm) return;
+    c.server.get({
+      action: 'save_jurisdiction',
+      form: c.jForm
+    }).then(function(res) {
+      showFeedback(res);
+      if (res.data && !res.data.actionError) {
+        c.jForm = null;
+      }
+    });
+  };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.sba-page { max-width: 1180px; margin: 0 auto; padding: 24px 16px; font-family: Inter, sans-serif; color: #0F172A; }&#13;
+.sba-denied { background: #FEF2F2; border: 1.5px solid #FECACA; border-radius: 14px; padding: 32px; text-align: center; }&#13;
+.sba-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; }&#13;
+.sba-eyebrow { font-size: 12px; font-weight: 700; color: #059669; text-transform: uppercase; letter-spacing: 0.05em; }&#13;
+.sba-title { margin: 4px 0; font-size: 26px; font-weight: 800; }&#13;
+.sba-sub { margin: 0; font-size: 13px; color: #475569; }&#13;
+.sba-tabs { display: flex; gap: 8px; flex-wrap: wrap; }&#13;
+.sba-tab { padding: 8px 14px; border: 1.5px solid #CBD5E1; background: #FFF; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; }&#13;
+.sba-tab.is-active { background: #0F172A; color: #FFF; border-color: #0F172A; }&#13;
+.sba-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 18px; }&#13;
+.sba-kpi-card { background: #FFF; border: 1.5px solid #E2E8F0; border-radius: 12px; padding: 14px 16px; }&#13;
+.sba-kpi-card.is-risk { border-color: #FECACA; background: #FEF2F2; }&#13;
+.sba-kpi-card.is-ok { border-color: #A7F3D0; background: #ECFDF5; }&#13;
+.sba-kpi-lbl { display: block; font-size: 12px; color: #64748B; font-weight: 600; }&#13;
+.sba-kpi-val { font-size: 26px; font-weight: 800; }&#13;
+.sba-card { background: #FFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 18px; }&#13;
+.sba-card-hdr { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }&#13;
+.sba-card-hdr h2 { margin: 0; font-size: 18px; font-weight: 700; }&#13;
+.sba-search, .sba-input { padding: 8px 12px; border: 1.5px solid #CBD5E1; border-radius: 8px; font-size: 13px; }&#13;
+.sba-input-sm { padding: 6px 8px; border: 1px solid #CBD5E1; border-radius: 6px; font-size: 12px; }&#13;
+.sba-table-wrap { overflow-x: auto; }&#13;
+.sba-table { width: 100%; border-collapse: collapse; font-size: 13px; }&#13;
+.sba-table th, .sba-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #E2E8F0; vertical-align: top; }&#13;
+.sba-pill { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }&#13;
+.sba-pill.is-ok { background: #ECFDF5; color: #065F46; }&#13;
+.sba-pill.is-risk { background: #FEE2E2; color: #991B1B; }&#13;
+.sba-pill.is-warn { background: #FEF3C7; color: #92400E; }&#13;
+.sba-pill.is-neutral { background: #F1F5F9; color: #334155; }&#13;
+.sba-btn-primary { background: #059669; color: #FFF; border: none; border-radius: 8px; padding: 9px 15px; font-weight: 700; font-size: 13px; cursor: pointer; }&#13;
+.sba-btn-secondary { background: #F8FAFC; color: #0F172A; border: 1.5px solid #CBD5E1; border-radius: 8px; padding: 8px 14px; font-weight: 600; font-size: 13px; text-decoration: none; cursor: pointer; }&#13;
+.sba-btn-sm { background: #0F172A; color: #FFF; border: none; border-radius: 6px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }&#13;
+.sba-inspect-box { margin-top: 16px; background: #F8FAFC; border: 1.5px solid #CBD5E1; border-radius: 12px; padding: 16px; }&#13;
+.sba-inspect-hdr { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }&#13;
+.sba-inspect-hdr h3 { margin: 0; font-size: 16px; }&#13;
+.sba-inspect-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 14px; margin-bottom: 12px; }&#13;
+.sba-evidence-img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; border: 1px solid #CBD5E1; }&#13;
+.sba-checklist { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; font-size: 13px; }&#13;
+.sba-form-row { display: grid; grid-template-columns: 1fr 1.5fr auto; gap: 10px; }&#13;
+.sba-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-bottom: 12px; }&#13;
+.sba-j-actions { display: flex; justify-content: space-between; align-items: center; }&#13;
+.sba-toast-ok { background: #ECFDF5; border: 1px solid #6EE7B7; color: #065F46; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-weight: 600; font-size: 13px; }&#13;
+.sba-toast-err { background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-weight: 600; font-size: 13px; }</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>false</has_preview>
+        <id>safebite_admin_console</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>SafeBite Admin Console</name>
+        <option_schema/>
+        <public>false</public>
+        <roles>x_2352569_safebite.admin,x_2352569_safebite.official</roles>
+        <script><![CDATA[(function() {
+  var isAdmin = gs.hasRole('admin');
+  var isOfficial = isAdmin || gs.hasRole('x_2352569_safebite.official');
+  data.isAuthorized = gs.isLoggedIn() && isOfficial;
+  data.isAdmin = isAdmin;
+  data.currentUserName = gs.getUserDisplayName() || 'Official';
+  var usr = gs.getUser();
+  data.currentUserEmail = (usr && usr.getEmail) ? String(usr.getEmail() || '').trim().toLowerCase() : '';
+
+  // Hard server-side gate: never leak any data to unauthorized users
+  if (!data.isAuthorized) {
+    data.error = 'Access denied. This console is restricted to authorized SafeBite officials.';
+    return;
+  }
+
+  function safeDisplay(gr, fieldName, fallback) {
+    if (!gr) return fallback || '';
+    var el = gr.getElement(fieldName);
+    if (el && typeof el.getDisplayValue === 'function') {
+      var dv = el.getDisplayValue();
+      if (dv !== null && dv !== undefined && String(dv) !== '') return String(dv);
+    }
+    var gv = gr.getValue(fieldName);
+    return (gv !== null && gv !== undefined && String(gv) !== '') ? String(gv) : (fallback || '');
+  }
+
+  function canAccessComplaint(gr) {
+    if (isAdmin) return true;
+    var assigned = String(gr.getValue('assigned_official_email') || '').trim().toLowerCase();
+    return !!data.currentUserEmail && assigned === data.currentUserEmail;
+  }
+
+  function loadConsoleData() {
+    data.kpis = { open: 0, highRisk: 0, pendingInspection: 0, verifiedHotspots: 0 };
+    data.complaints = [];
+    data.problems = [];
+    data.jurisdictions = [];
+
+    if (gs.tableExists('x_2352569_safebite_complaint')) {
+      var cGr = new GlideRecordSecure('x_2352569_safebite_complaint');
+      if (!isAdmin && data.currentUserEmail) {
+        cGr.addQuery('assigned_official_email', data.currentUserEmail);
+      }
+      cGr.orderByDesc('sys_created_on');
+      cGr.setLimit(50);
+      cGr.query();
+      while (cGr.next()) {
+        var st = cGr.getValue('state') || 'new';
+        var vStage = cGr.getValue('verification_stage') || 'submitted';
+        var riskScore = parseInt(cGr.getValue('trust_risk_score'), 10) || 0;
+        var isOpen = (st !== 'completed' && st !== 'cancelled');
+
+        if (isOpen) {
+          data.kpis.open++;
+          if (riskScore >= 50) data.kpis.highRisk++;
+          if (vStage === 'submitted' || vStage === 'digitally_verified' || vStage === 'authority_inspecting') {
+            data.kpis.pendingInspection++;
+          }
+        }
+
+        var flags = [];
+        try { flags = JSON.parse(cGr.getValue('coordination_flags') || '[]') || []; } catch (e) {}
+
+        data.complaints.push({
+          sys_id: cGr.getUniqueValue(),
+          number: cGr.getValue('number') || '',
+          productOrVendor: cGr.getValue('product_or_vendor') || '',
+          category: cGr.getValue('category') || '',
+          shortDescription: cGr.getValue('short_description') || '',
+          city: cGr.getValue('city') || '',
+          pinCode: cGr.getValue('pin_code') || '',
+          state: st,
+          stateLabel: safeDisplay(cGr, 'state', st),
+          stage: vStage,
+          stageLabel: safeDisplay(cGr, 'verification_stage', vStage),
+          consumerEmail: cGr.getValue('consumer_email') || '',
+          assignedOfficial: cGr.getValue('assigned_official_name') || cGr.getValue('assigned_official_email') || 'Unassigned',
+          mobileVerified: String(cGr.getValue('mobile_verified')) === 'true' || cGr.getValue('mobile_verified') == 1,
+          trustRiskScore: riskScore,
+          trustRiskLevel: cGr.getValue('trust_risk_level') || 'low',
+          evidencePhoto: cGr.getValue('evidence_photo') || '',
+          flags: flags
+        });
+      }
+    }
+
+    if (gs.tableExists('x_2352569_safebite_problem')) {
+      var pGr = new GlideRecordSecure('x_2352569_safebite_problem');
+      pGr.orderByDesc('confirmed_violation_count');
+      pGr.orderByDesc('incident_count');
+      pGr.setLimit(30);
+      pGr.query();
+      while (pGr.next()) {
+        var hs = pGr.getValue('hotspot_status') || 'reported_concern';
+        if (hs === 'verified_hotspot') data.kpis.verifiedHotspots++;
+        data.problems.push({
+          sys_id: pGr.getUniqueValue(),
+          number: pGr.getValue('number') || '',
+          category: pGr.getValue('category') || '',
+          city: pGr.getValue('city') || '',
+          pinCode: pGr.getValue('pin_code') || '',
+          hotspotStatus: hs,
+          incidentCount: parseInt(pGr.getValue('incident_count'), 10) || 0,
+          confirmedCount: parseInt(pGr.getValue('confirmed_violation_count'), 10) || 0,
+          state: pGr.getValue('state') || 'new'
+        });
+      }
+    }
+
+    if (isAdmin && gs.tableExists('x_2352569_safebite_jurisdict')) {
+      var jGr = new GlideRecordSecure('x_2352569_safebite_jurisdict');
+      jGr.orderBy('city');
+      jGr.setLimit(50);
+      jGr.query();
+      while (jGr.next()) {
+        data.jurisdictions.push({
+          sys_id: jGr.getUniqueValue(),
+          name: jGr.getValue('name') || jGr.getValue('city') || '',
+          city: jGr.getValue('city') || '',
+          pinCode: jGr.getValue('pin_code') || '',
+          officialName: jGr.getValue('official_name') || '',
+          officialEmail: jGr.getValue('official_email') || '',
+          latitude: jGr.getValue('latitude') || '',
+          longitude: jGr.getValue('longitude') || '',
+          active: String(jGr.getValue('active')) === 'true' || jGr.getValue('active') == 1
+        });
+      }
+    }
+  }
+
+  if (input && input.action) {
+    if (input.action === 'submit_inspection') {
+      var allowedOutcomes = {
+        'substantiated': true,
+        'inconclusive': true,
+        'unsubstantiated': true,
+        'malicious': true
+      };
+      var cleanOutcome = String(input.outcome || '').toLowerCase();
+      if (!allowedOutcomes[cleanOutcome]) {
+        data.actionError = 'Invalid inspection outcome.';
+      } else {
+        var caseGr = new GlideRecordSecure('x_2352569_safebite_complaint');
+        if (input.sys_id && caseGr.get(input.sys_id) && canAccessComplaint(caseGr)) {
+          var engine = new SafeBiteComplaintEngine();
+          engine.recordOfficerInspection(caseGr, cleanOutcome, input.checklist || {}, String(input.notes || ''), '');
+          data.actionOk = 'Inspection report recorded for ' + caseGr.getValue('number') + '.';
+        } else {
+          data.actionError = 'Unauthorized or complaint not found in your jurisdiction.';
+        }
+      }
+    }
+
+    if (input.action === 'update_hotspot') {
+      var allowedStatuses = {
+        'reported_concern': true,
+        'inspection_in_progress': true,
+        'verified_hotspot': true
+      };
+      var newHs = String(input.hotspotStatus || '');
+      if (allowedStatuses[newHs] && input.sys_id) {
+        var updP = new GlideRecordSecure('x_2352569_safebite_problem');
+        if (updP.get(input.sys_id)) {
+          updP.setValue('hotspot_status', newHs);
+          updP.update();
+          data.actionOk = 'Hotspot status updated for ' + updP.getValue('number') + '.';
+        }
+      }
+    }
+
+    if (input.action === 'save_jurisdiction' && isAdmin) {
+      var jf = input.form || {};
+      var jRec = new GlideRecordSecure('x_2352569_safebite_jurisdict');
+      if (jf.sys_id) {
+        if (!jRec.get(jf.sys_id)) {
+          data.actionError = 'Jurisdiction record not found.';
+          loadConsoleData();
+          return;
+        }
+      } else {
+        jRec.initialize();
+      }
+      jRec.setValue('city', String(jf.city || '').trim());
+      jRec.setValue('pin_code', String(jf.pinCode || '').trim());
+      jRec.setValue('official_name', String(jf.officialName || '').trim());
+      jRec.setValue('official_email', String(jf.officialEmail || '').trim().toLowerCase());
+      jRec.setValue('latitude', parseFloat(jf.latitude) || 0);
+      jRec.setValue('longitude', parseFloat(jf.longitude) || 0);
+      jRec.setValue('active', !!jf.active);
+      if (jf.sys_id) jRec.update();
+      else jRec.insert();
+      data.actionOk = 'Jurisdiction saved.';
+    }
+  }
+
+  loadConsoleData();
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-17 06:56:32</sys_created_on>
+        <sys_id>a92a7b00c31d1b1000c4d8ec0501319e</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>SafeBite Admin Console</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_widget_a92a7b00c31d1b1000c4d8ec0501319e</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-17 06:56:32</sys_updated_on>
+        <template><![CDATA[<div class="sba-page">
+  <!-- Access Denied Fallback -->
+  <div class="sba-denied" ng-if="!data.isAuthorized">
+    <h2>Access Restricted</h2>
+    <p>{{data.error || 'Only authorized SafeBite officials and administrators can access this console.'}}</p>
+    <a href="/safebite?id=safebite_complaints" class="sba-btn-secondary">Return to SafeBite Portal</a>
+  </div>
+
+  <!-- Authorized Console -->
+  <div ng-if="data.isAuthorized">
+    <div class="sba-header">
+      <div>
+        <div class="sba-eyebrow">SafeBite • {{data.isAdmin ? 'Administrator' : 'Jurisdiction Official'}} Console</div>
+        <h1 class="sba-title">Complaint Triage, Hotspots &amp; Jurisdiction Control</h1>
+        <p class="sba-sub">Signed in as <strong>{{data.currentUserName}}</strong> ({{data.currentUserEmail || 'admin'}})</p>
+      </div>
+      <div class="sba-tabs">
+        <button type="button" class="sba-tab" ng-class="{'is-active': c.tab === 'queue'}" ng-click="c.tab = 'queue'">Complaints Queue</button>
+        <button type="button" class="sba-tab" ng-class="{'is-active': c.tab === 'hotspots'}" ng-click="c.tab = 'hotspots'">Hotspots / Problems</button>
+        <button type="button" class="sba-tab" ng-if="data.isAdmin" ng-class="{'is-active': c.tab === 'jurisdictions'}" ng-click="c.tab = 'jurisdictions'">Jurisdictions</button>
+      </div>
+    </div>
+
+    <div class="sba-toast-ok" ng-if="c.msgOk">{{c.msgOk}}</div>
+    <div class="sba-toast-err" ng-if="c.msgErr">{{c.msgErr}}</div>
+
+    <!-- KPI Strip -->
+    <div class="sba-kpi-grid">
+      <div class="sba-kpi-card">
+        <span class="sba-kpi-lbl">Open Complaints</span>
+        <strong class="sba-kpi-val">{{data.kpis.open}}</strong>
+      </div>
+      <div class="sba-kpi-card is-risk">
+        <span class="sba-kpi-lbl">High-Risk Flagged (≥50)</span>
+        <strong class="sba-kpi-val">{{data.kpis.highRisk}}</strong>
+      </div>
+      <div class="sba-kpi-card">
+        <span class="sba-kpi-lbl">Pending Inspection</span>
+        <strong class="sba-kpi-val">{{data.kpis.pendingInspection}}</strong>
+      </div>
+      <div class="sba-kpi-card is-ok">
+        <span class="sba-kpi-lbl">Verified Hotspots</span>
+        <strong class="sba-kpi-val">{{data.kpis.verifiedHotspots}}</strong>
+      </div>
+    </div>
+
+    <!-- TAB 1: COMPLAINTS QUEUE -->
+    <div class="sba-card" ng-if="c.tab === 'queue'">
+      <div class="sba-card-hdr">
+        <h2>Assigned Complaints ({{data.complaints.length}})</h2>
+        <input type="text" class="sba-search" ng-model="c.searchText" placeholder="Filter by ID, city, pin, vendor...">
+      </div>
+
+      <div class="sba-table-wrap">
+        <table class="sba-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Vendor / Issue</th>
+              <th>Location</th>
+              <th>OTP</th>
+              <th>Risk</th>
+              <th>Stage</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr ng-repeat="row in data.complaints | filter:c.searchText track by row.sys_id">
+              <td><strong>{{row.number}}</strong></td>
+              <td>
+                <div><strong>{{row.productOrVendor}}</strong></div>
+                <small>{{row.shortDescription}}</small>
+              </td>
+              <td>{{row.city}} ({{row.pinCode}})</td>
+              <td><span class="sba-pill" ng-class="row.mobileVerified ? 'is-ok' : 'is-warn'">{{row.mobileVerified ? 'Verified' : 'Unverified'}}</span></td>
+              <td><span class="sba-pill" ng-class="row.trustRiskScore >= 50 ? 'is-risk' : 'is-neutral'">{{row.trustRiskScore}}/100</span></td>
+              <td>{{row.stageLabel}}</td>
+              <td><button type="button" class="sba-btn-sm" ng-click="c.openCase(row)">Inspect</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Inline Inspection Panel -->
+      <div class="sba-inspect-box" ng-if="c.activeCase">
+        <div class="sba-inspect-hdr">
+          <h3>Inspect {{c.activeCase.number}} — {{c.activeCase.productOrVendor}}</h3>
+          <button type="button" class="sba-btn-secondary" ng-click="c.activeCase = null">Close</button>
+        </div>
+
+        <div class="sba-inspect-grid">
+          <div>
+            <p><strong>Summary:</strong> {{c.activeCase.shortDescription}}</p>
+            <p><strong>Consumer Email:</strong> {{c.activeCase.consumerEmail}}</p>
+            <p><strong>Assigned Official:</strong> {{c.activeCase.assignedOfficial}}</p>
+            <div class="sba-flag-box" ng-if="c.activeCase.flags.length > 0">
+              <strong>Trust Engine Signals:</strong>
+              <ul><li ng-repeat="fl in c.activeCase.flags track by $index">{{fl}}</li></ul>
+            </div>
+          </div>
+          <div ng-if="c.activeCase.evidencePhoto">
+            <img ng-src="{{c.activeCase.evidencePhoto}}" alt="Evidence" class="sba-evidence-img">
+          </div>
+        </div>
+
+        <div class="sba-checklist">
+          <label><input type="checkbox" ng-model="c.checklist.locationConfirmed"> Location confirmed</label>
+          <label><input type="checkbox" ng-model="c.checklist.issueObserved"> Violation observed on-site</label>
+          <label><input type="checkbox" ng-model="c.checklist.storageChecked"> Storage &amp; hygiene checked</label>
+          <label><input type="checkbox" ng-model="c.checklist.sampleTested"> Field test / lab sample taken</label>
+        </div>
+
+        <div class="sba-form-row">
+          <select class="sba-input" ng-model="c.outcome">
+            <option value="substantiated">Substantiated (Violation Confirmed)</option>
+            <option value="inconclusive">Inconclusive (Follow-Up Needed)</option>
+            <option value="unsubstantiated">Unsubstantiated (No Violation)</option>
+            <option value="malicious">Malicious / Fabricated</option>
+          </select>
+          <input type="text" class="sba-input" ng-model="c.notes" placeholder="Officer inspection notes...">
+          <button type="button" class="sba-btn-primary" ng-click="c.submitInspection()" ng-disabled="c.saving || !c.notes">
+            {{c.saving ? 'Saving...' : 'Submit Report'}}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: HOTSPOTS / PROBLEMS -->
+    <div class="sba-card" ng-if="c.tab === 'hotspots'">
+      <div class="sba-card-hdr">
+        <h2>Hotspot Clusters ({{data.problems.length}})</h2>
+      </div>
+      <div class="sba-table-wrap">
+        <table class="sba-table">
+          <thead>
+            <tr>
+              <th>Problem ID</th>
+              <th>Category</th>
+              <th>Area / Pin</th>
+              <th>Confirmed / Incidents</th>
+              <th>Hotspot Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr ng-repeat="p in data.problems track by p.sys_id">
+              <td><strong>{{p.number}}</strong></td>
+              <td>{{p.category}}</td>
+              <td>{{p.city}} ({{p.pinCode}})</td>
+              <td>{{p.confirmedCount}} / {{p.incidentCount}}</td>
+              <td>
+                <select class="sba-input-sm" ng-model="p.hotspotStatus" ng-change="c.updateHotspot(p)">
+                  <option value="reported_concern">Reported Concern</option>
+                  <option value="inspection_in_progress">Inspection in Progress</option>
+                  <option value="verified_hotspot">Verified Hotspot</option>
+                </select>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: JURISDICTIONS (ADMIN ONLY) -->
+    <div class="sba-card" ng-if="c.tab === 'jurisdictions' && data.isAdmin">
+      <div class="sba-card-hdr">
+        <h2>Jurisdictions ({{data.jurisdictions.length}})</h2>
+        <button type="button" class="sba-btn-primary" ng-click="c.newJurisdiction()">+ Add Jurisdiction</button>
+      </div>
+
+      <div class="sba-inspect-box" ng-if="c.jForm">
+        <div class="sba-form-grid">
+          <input type="text" class="sba-input" ng-model="c.jForm.city" placeholder="City / District">
+          <input type="text" class="sba-input" ng-model="c.jForm.pinCode" placeholder="Pin Code (exact)">
+          <input type="text" class="sba-input" ng-model="c.jForm.officialName" placeholder="Official Name">
+          <input type="email" class="sba-input" ng-model="c.jForm.officialEmail" placeholder="Official Email">
+          <input type="text" class="sba-input" ng-model="c.jForm.latitude" placeholder="Latitude">
+          <input type="text" class="sba-input" ng-model="c.jForm.longitude" placeholder="Longitude">
+        </div>
+        <div class="sba-j-actions">
+          <label><input type="checkbox" ng-model="c.jForm.active"> Active</label>
+          <div>
+            <button type="button" class="sba-btn-secondary" ng-click="c.jForm = null">Cancel</button>
+            <button type="button" class="sba-btn-primary" ng-click="c.saveJurisdiction()">Save Jurisdiction</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sba-table-wrap">
+        <table class="sba-table">
+          <thead>
+            <tr>
+              <th>City</th>
+              <th>Pin Code</th>
+              <th>Official</th>
+              <th>Email</th>
+              <th>Active</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr ng-repeat="j in data.jurisdictions track by j.sys_id">
+              <td>{{j.city}}</td>
+              <td><strong>{{j.pinCode}}</strong></td>
+              <td>{{j.officialName}}</td>
+              <td>{{j.officialEmail}}</td>
+              <td>{{j.active ? 'Yes' : 'No'}}</td>
+              <td><button type="button" class="sba-btn-sm" ng-click="c.editJurisdiction(j)">Edit</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>

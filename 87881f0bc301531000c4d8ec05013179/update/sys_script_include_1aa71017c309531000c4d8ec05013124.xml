@@ -1,0 +1,503 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2352569_safebite.SafeBiteService</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description/>
+        <mobile_callable>false</mobile_callable>
+        <name>SafeBiteService</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var SafeBiteService = Class.create();
+SafeBiteService.prototype = {
+    initialize: function() {
+        var key = gs.getProperty('x_2352569_safebite.groq_api_key_secure', '') || gs.getProperty('x_2352569_safebite.groq_api_key', '') || gs.getProperty('groq_api_key', '');
+        this.groqApiKey = String(key || '').trim();
+        this.groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
+        this.groqModelsEndpoint = 'https://api.groq.com/openai/v1/models';
+        this.userAgent = 'SafeBiteServiceNow/1.0 (safebite-portal@example.com)';
+    },
+
+    // Method aliases for Scripted REST API compatibility
+    search: function(query) { return this.searchProducts(query); },
+    searchFood: function(query) { return this.searchProducts(query); },
+    getBarcode: function(barcode) { return this.lookupBarcode(barcode); },
+    analyze: function(payload) { return this.analyzeIngredients(payload); },
+    analyzeImage: function(base64Data, mimeType) { return this.analyzeLabelImage(base64Data, mimeType); },
+
+    searchProducts: function(query) {
+        var q = String(query || '').trim();
+        if (!q) {
+            return { products: [] };
+        }
+
+        var items = [];
+
+        // 1. Primary: Open Food Facts Search-a-licious API (fetch 24 candidates before deduplication)
+        try {
+            var rm = new sn_ws.RESTMessageV2();
+            var url = 'https://search.openfoodfacts.org/search?q=' +
+                encodeURIComponent(q) +
+                '&page_size=24&fields=code,product_name,brands,nutriscore_grade,ingredients_text,ingredients_text_en,ingredients_n,image_front_small_url,image_front_url';
+            rm.setEndpoint(url);
+            rm.setHttpMethod('GET');
+            rm.setRequestHeader('User-Agent', this.userAgent);
+            rm.setHttpTimeout(12000);
+
+            var res = rm.execute();
+            if (res.getStatusCode() === 200) {
+                var data = JSON.parse(res.getBody());
+                var hits = data.hits || data.products || [];
+                items = this._normalizeProducts(hits);
+            }
+        } catch (ex1) {
+            gs.warn('SafeBite search fallback: ' + ex1.message);
+        }
+
+        // 2. Fallback: Groq AI catalog lookup if Open Food Facts returned no matches
+        if (items.length === 0 && this.groqApiKey) {
+            var aiFallback = this._callGroqWithFallback([
+                {
+                    role: 'system',
+                    content: 'Return strictly valid JSON with a "products" array of up to 6 distinct commercial variants matching the search term (no duplicate product names). Each item MUST have: "code" (string), "product_name" (string), "brands" (string), "nutriscore_grade" (single uppercase letter A, B, C, D, or E), and "ingredients_text" (detailed comma-separated commercial ingredient list).'
+                },
+                {
+                    role: 'user',
+                    content: 'Find distinct packaged food products with full ingredients and Nutri-Score for: ' + q
+                }
+            ], false);
+            if (aiFallback && aiFallback.products && aiFallback.products.length > 0) {
+                items = this._normalizeProducts(aiFallback.products);
+            }
+        }
+
+        if (items.length === 0) {
+            return { error: 'No matching products with ingredient data found. Please try another search term.', products: [] };
+        }
+
+        // 3. Prioritize products that already have complete ingredients & valid Nutri-Score
+        items.sort(function(a, b) {
+            var scoreA = (a.ingredients_list.length > 0 ? 2 : 0) + (a.has_valid_grade ? 1 : 0);
+            var scoreB = (b.ingredients_list.length > 0 ? 2 : 0) + (b.has_valid_grade ? 1 : 0);
+            return scoreB - scoreA;
+        });
+
+        // Cap candidate list to top 9 unique products before enrichment
+        if (items.length > 9) {
+            items = items.slice(0, 9);
+        }
+
+        items = this._enrichMissingProductData(items);
+
+        // 4. Strictly exclude any product that still has no ingredients
+        var filtered = [];
+        for (var i = 0; i < items.length; i++) {
+            var p = items[i];
+            if (p.ingredients_list && p.ingredients_list.length > 0 && p.ingredients_text && p.ingredients_text.trim() !== '') {
+                filtered.push(p);
+            }
+        }
+
+        if (filtered.length === 0) {
+            return { error: 'No products with verified ingredient lists were found for "' + q + '".', products: [] };
+        }
+
+        return { products: filtered };
+    },
+
+    _normalizeProducts: function(rawList) {
+        var byName = {};
+        var orderedKeys = [];
+
+        for (var i = 0; i < rawList.length; i++) {
+            var p = rawList[i];
+            if (!p) continue;
+            var name = p.product_name ? String(p.product_name).replace(/\s+/g, ' ').trim() : '';
+            if (!name) continue;
+
+            var nameKey = name.toLowerCase();
+
+            var brandStr = '';
+            if (Object.prototype.toString.call(p.brands) === '[object Array]') {
+                brandStr = p.brands.join(', ');
+            } else if (p.brands) {
+                brandStr = String(p.brands);
+            }
+            brandStr = brandStr.replace(/\b[a-z]{2}:/gi, '').trim();
+
+            var ingText = '';
+            if (p.ingredients_text_en && String(p.ingredients_text_en).trim() !== '') {
+                ingText = String(p.ingredients_text_en).trim();
+            } else if (p.ingredients_text && String(p.ingredients_text).trim() !== '') {
+                ingText = String(p.ingredients_text).trim();
+            }
+            ingText = ingText.replace(/\b[a-z]{2}:/gi, '').replace(/_/g, '').trim();
+            if (/^(n\/a|na|none|unknown|not listed)$/i.test(ingText)) {
+                ingText = '';
+            }
+
+            var ingList = this._parseIngredientList(ingText);
+
+            var grade = p.nutriscore_grade ? String(p.nutriscore_grade).trim().toUpperCase() : '';
+            var isValidGrade = (grade === 'A' || grade === 'B' || grade === 'C' || grade === 'D' || grade === 'E');
+            if (!isValidGrade) {
+                grade = 'PENDING';
+            }
+
+            var imgUrl = p.image_front_url || p.image_front_small_url || '';
+            imgUrl = imgUrl ? String(imgUrl).trim() : '';
+
+            var qualityScore = (ingList.length > 0 ? 10 : 0) +
+                (isValidGrade ? 4 : 0) +
+                (imgUrl ? 2 : 0) +
+                Math.min(ingList.length, 30) * 0.1;
+
+            var candidate = {
+                code: p.code ? String(p.code) : '',
+                product_name: name,
+                brands: brandStr || 'Commercial Brand',
+                nutriscore_grade: grade,
+                has_valid_grade: isValidGrade,
+                ingredients_text: ingText,
+                ingredients_list: ingList,
+                ingredients_count: ingList.length,
+                image_front_small_url: imgUrl,
+                _quality: qualityScore
+            };
+
+            if (!byName[nameKey]) {
+                byName[nameKey] = candidate;
+                orderedKeys.push(nameKey);
+            } else {
+                var existing = byName[nameKey];
+                if (candidate._quality > existing._quality) {
+                    if (!candidate.image_front_small_url && existing.image_front_small_url) {
+                        candidate.image_front_small_url = existing.image_front_small_url;
+                    }
+                    if (!candidate.has_valid_grade && existing.has_valid_grade) {
+                        candidate.nutriscore_grade = existing.nutriscore_grade;
+                        candidate.has_valid_grade = true;
+                    }
+                    byName[nameKey] = candidate;
+                } else {
+                    if (!existing.image_front_small_url && candidate.image_front_small_url) {
+                        existing.image_front_small_url = candidate.image_front_small_url;
+                    }
+                    if (!existing.has_valid_grade && candidate.has_valid_grade) {
+                        existing.nutriscore_grade = candidate.nutriscore_grade;
+                        existing.has_valid_grade = true;
+                    }
+                }
+            }
+        }
+
+        var items = [];
+        for (var j = 0; j < orderedKeys.length; j++) {
+            var item = byName[orderedKeys[j]];
+            delete item._quality;
+            items.push(item);
+        }
+        return items;
+    },
+
+    _parseIngredientList: function(ingText) {
+        if (!ingText) return [];
+        var rawParts = ingText.split(/,|;|\n/);
+        var clean = [];
+        for (var i = 0; i < rawParts.length; i++) {
+            var token = String(rawParts[i] || '').replace(/\.$/, '').trim();
+            if (token && token.length > 1) {
+                clean.push(token);
+            }
+        }
+        return clean;
+    },
+
+    _enrichMissingProductData: function(items) {
+        if (!this.groqApiKey || !items || items.length === 0) {
+            return items;
+        }
+
+        var missing = [];
+        for (var i = 0; i < items.length; i++) {
+            if (items[i].ingredients_list.length === 0 || !items[i].has_valid_grade) {
+                missing.push({
+                    index: i,
+                    product_name: items[i].product_name,
+                    brands: items[i].brands,
+                    existing_grade: items[i].has_valid_grade ? items[i].nutriscore_grade : '',
+                    existing_ingredients: items[i].ingredients_text || ''
+                });
+            }
+        }
+
+        if (missing.length === 0) {
+            return items;
+        }
+
+        var res = this._callGroqWithFallback([
+            {
+                role: 'system',
+                content: 'You are a food composition database. For each item in the input array, provide its standard commercial Nutri-Score grade ("A", "B", "C", "D", or "E") and full comma-separated ingredient list ("ingredients_text") if missing. If the item is not a real recognizable food product, return empty string "" for ingredients_text. Return strictly valid JSON: {"enriched":[{"index":0,"nutriscore_grade":"D","ingredients_text":"..."}]}'
+            },
+            {
+                role: 'user',
+                content: JSON.stringify(missing)
+            }
+        ], false);
+
+        if (res && res.enriched && Object.prototype.toString.call(res.enriched) === '[object Array]') {
+            for (var j = 0; j < res.enriched.length; j++) {
+                var e = res.enriched[j];
+                var idx = Number(e.index);
+                if (isNaN(idx) || !items[idx]) continue;
+
+                if (!items[idx].has_valid_grade && e.nutriscore_grade) {
+                    var g = String(e.nutriscore_grade).trim().toUpperCase();
+                    if (g === 'A' || g === 'B' || g === 'C' || g === 'D' || g === 'E') {
+                        items[idx].nutriscore_grade = g;
+                        items[idx].has_valid_grade = true;
+                    }
+                }
+                if (items[idx].ingredients_list.length === 0 && e.ingredients_text) {
+                    var cleanedIng = String(e.ingredients_text).trim();
+                    if (cleanedIng && !/^(n\/a|na|none|unknown|not listed)$/i.test(cleanedIng)) {
+                        items[idx].ingredients_text = cleanedIng;
+                        items[idx].ingredients_list = this._parseIngredientList(cleanedIng);
+                        items[idx].ingredients_count = items[idx].ingredients_list.length;
+                    }
+                }
+            }
+        }
+
+        return items;
+    },
+
+    lookupBarcode: function(barcode) {
+        try {
+            var code = String(barcode || '').trim();
+            var rm = new sn_ws.RESTMessageV2();
+            rm.setEndpoint('https://world.openfoodfacts.org/api/v2/product/' + encodeURIComponent(code) + '.json');
+            rm.setHttpMethod('GET');
+            rm.setRequestHeader('User-Agent', this.userAgent);
+            rm.setHttpTimeout(15000);
+
+            var res = rm.execute();
+            if (res.getStatusCode() !== 200) {
+                return { error: 'Open Food Facts barcode lookup returned HTTP ' + res.getStatusCode() };
+            }
+            var data = JSON.parse(res.getBody());
+            if (data.status !== 1 || !data.product) {
+                return { error: 'Product not found for barcode ' + code };
+            }
+            var normalized = this._normalizeProducts([data.product]);
+            normalized = this._enrichMissingProductData(normalized);
+            return { product: normalized[0] };
+        } catch (ex) {
+            return { error: 'Barcode lookup error: ' + ex.message };
+        }
+    },
+
+    analyzeIngredients: function(payload) {
+        if (!this.groqApiKey) {
+            return { error: 'Missing API key: Set system property x_2352569_safebite.groq_api_key' };
+        }
+        payload = payload || {};
+
+        var prompt = 'Analyze this packaged food product for consumer health and food safety. ' +
+            'Return ONLY a valid JSON object (no markdown, no extra text) with these exact keys: ' +
+            '"nutri_score_explained" (string), ' +
+            '"potential_health_concerns" (array of 3-5 concise strings), ' +
+            '"who_affected_most" (array of 3 concise strings), ' +
+            '"what_happens_if_eaten" (string), ' +
+            '"when_to_take" (string), ' +
+            '"who_should_take" (string), ' +
+            '"who_should_not_take" (string).\n\n' +
+            'Product: ' + (payload.product_name || 'Unknown') + '\n' +
+            'Brand: ' + (payload.brand || 'Unknown') + '\n' +
+            'Nutri-Score: ' + (payload.nutri_score || 'N/A') + '\n' +
+            'Ingredients: ' + (payload.ingredients || 'Standard commercial formulation');
+
+        return this._callGroqWithFallback([
+            { role: 'system', content: 'You are a food safety and clinical nutrition analyst. Output strictly valid JSON only.' },
+            { role: 'user', content: prompt }
+        ], false);
+    },
+
+    analyzeLabelImage: function(base64Data, mimeType) {
+        if (!this.groqApiKey) {
+            return { error: 'Missing API key: Set system property x_2352569_safebite.groq_api_key' };
+        }
+
+        var prompt = 'Read the food ingredient label in this image and evaluate its health impact. ' +
+            'Return ONLY a valid JSON object (no markdown) with these exact keys: ' +
+            '"product_name" (string), ' +
+            '"nutri_score" (single letter A-E estimate), ' +
+            '"ingredients_text" (comma-separated string of all ingredients), ' +
+            '"nutri_score_explained" (string), ' +
+            '"potential_health_concerns" (array of strings), ' +
+            '"who_affected_most" (array of strings), ' +
+            '"what_happens_if_eaten" (string), ' +
+            '"when_to_take" (string), ' +
+            '"who_should_take" (string), ' +
+            '"who_should_not_take" (string).';
+
+        var result = this._callGroqWithFallback([
+            {
+                role: 'user',
+                content: [
+                    { type: 'text', text: prompt },
+                    { type: 'image_url', image_url: { url: 'data:' + (mimeType || 'image/jpeg') + ';base64,' + base64Data } }
+                ]
+            }
+        ], true);
+
+        if (result && result.ingredients_text) {
+            result.ingredients_list = this._parseIngredientList(result.ingredients_text);
+        }
+        return result;
+    },
+
+    _discoverActiveModels: function(requireVision) {
+        var found = [];
+        try {
+            var rm = new sn_ws.RESTMessageV2();
+            rm.setEndpoint(this.groqModelsEndpoint);
+            rm.setHttpMethod('GET');
+            rm.setRequestHeader('Authorization', 'Bearer ' + this.groqApiKey);
+            rm.setRequestHeader('User-Agent', this.userAgent);
+            rm.setHttpTimeout(10000);
+
+            var res = rm.execute();
+            if (res.getStatusCode() === 200) {
+                var body = JSON.parse(res.getBody());
+                var list = body.data || [];
+                for (var i = 0; i < list.length; i++) {
+                    var id = String(list[i].id || '');
+                    var lower = id.toLowerCase();
+                    if (lower.indexOf('whisper') !== -1 ||
+                        lower.indexOf('tts') !== -1 ||
+                        lower.indexOf('orpheus') !== -1 ||
+                        lower.indexOf('guard') !== -1 ||
+                        lower.indexOf('embed') !== -1) {
+                        continue;
+                    }
+                    if (requireVision) {
+                        if (lower.indexOf('llama-4') !== -1 || lower.indexOf('vision') !== -1) {
+                            found.push(id);
+                        }
+                    } else {
+                        found.push(id);
+                    }
+                }
+            }
+        } catch (ex) {
+            gs.warn('SafeBite model discovery failed: ' + ex.message);
+        }
+        return found;
+    },
+
+    _callGroqWithFallback: function(messages, requireVision) {
+        var candidates = requireVision
+            ? ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct']
+            : ['meta-llama/llama-4-scout-17b-16e-instruct', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'qwen/qwen3-32b'];
+
+        var lastError = 'Groq request failed';
+        var tried = {};
+
+        for (var i = 0; i < candidates.length; i++) {
+            var m = candidates[i];
+            tried[m] = true;
+            var attempt = this._sendGroqChat(m, messages, true);
+            if (!attempt.error) {
+                return attempt;
+            }
+            lastError = attempt.error;
+            if (attempt.statusCode !== 404 && attempt.statusCode !== 400) {
+                return { error: lastError };
+            }
+        }
+
+        var discovered = this._discoverActiveModels(requireVision);
+        for (var j = 0; j < discovered.length; j++) {
+            var dm = discovered[j];
+            if (tried[dm]) continue;
+            tried[dm] = true;
+            var dAttempt = this._sendGroqChat(dm, messages, false);
+            if (!dAttempt.error) {
+                return dAttempt;
+            }
+            lastError = dAttempt.error;
+        }
+
+        return { error: lastError };
+    },
+
+    _sendGroqChat: function(modelId, messages, useJsonMode) {
+        try {
+            var payload = {
+                model: modelId,
+                temperature: 0.2,
+                messages: messages
+            };
+            if (useJsonMode) {
+                payload.response_format = { type: 'json_object' };
+            }
+
+            var rm = new sn_ws.RESTMessageV2();
+            rm.setEndpoint(this.groqEndpoint);
+            rm.setHttpMethod('POST');
+            rm.setRequestHeader('Authorization', 'Bearer ' + this.groqApiKey);
+            rm.setRequestHeader('Content-Type', 'application/json');
+            rm.setRequestHeader('User-Agent', this.userAgent);
+            rm.setRequestBody(JSON.stringify(payload));
+            rm.setHttpTimeout(25000);
+
+            var res = rm.execute();
+            var status = res.getStatusCode();
+            var body = res.getBody();
+
+            if (status !== 200) {
+                var errMsg = 'Groq HTTP ' + status + ' (' + modelId + ')';
+                try {
+                    var errObj = JSON.parse(body);
+                    if (errObj.error && errObj.error.message) {
+                        errMsg += ': ' + errObj.error.message;
+                    }
+                } catch (e) {}
+                return { error: errMsg, statusCode: status };
+            }
+
+            var parsed = JSON.parse(body);
+            var content = (parsed.choices && parsed.choices[0] && parsed.choices[0].message && parsed.choices[0].message.content) || '{}';
+            content = content.replace(/```json/gi, '').replace(/```/g, '').trim();
+
+            var startIdx = content.indexOf('{');
+            var endIdx = content.lastIndexOf('}');
+            if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+                content = content.substring(startIdx, endIdx + 1);
+            }
+
+            return JSON.parse(content);
+        } catch (ex) {
+            return { error: 'Groq parse/network error: ' + ex.message, statusCode: 0 };
+        }
+    },
+
+    type: 'SafeBiteService'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 06:31:58</sys_created_on>
+        <sys_id>1aa71017c309531000c4d8ec05013124</sys_id>
+        <sys_mod_count>5</sys_mod_count>
+        <sys_name>SafeBiteService</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_script_include_1aa71017c309531000c4d8ec05013124</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 10:05:31</sys_updated_on>
+    </sys_script_include>
+</record_update>

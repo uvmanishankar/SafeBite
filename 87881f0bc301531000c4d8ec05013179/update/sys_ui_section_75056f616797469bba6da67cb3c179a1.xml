@@ -1,0 +1,449 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_ui_section caption="SafeBite Complaint" section_id="75056f616797469bba6da67cb3c179a1" sys_domain="global" table="x_2352569_safebite_complaint" version="3" view="">
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.begin_split</element>
+            <position>0</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>dcbc6631e6a84b92b72ac17c7e79ca5d</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type>.begin_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>number</element>
+            <position>1</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>bcd8fca904824b0d814330d8e9ecd53f</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>state</element>
+            <position>2</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>fea1cdc5d158495bad7c1a0d326cdc5c</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>on_hold_reason</element>
+            <position>3</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>cd4de02eef034cc3ace3afc48112bf4c</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>priority</element>
+            <position>4</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>60af3cdf8b5a4424961f283d21765326</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>category</element>
+            <position>5</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>ab1695146f0d43a79fe983a601f5103d</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>product_or_vendor</element>
+            <position>6</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>0fbb78ab94754a21a9064045eb7740ee</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>fssai_license</element>
+            <position>7</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>0952a5e0066d4d38aba8a8e6580588bb</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>batch_code</element>
+            <position>8</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>6fb8e05f35a648fbac2e261cbc9adcbe</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>problem</element>
+            <position>9</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>8a2f41a61e8549c685698b7de6d898ec</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.split</element>
+            <position>10</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>2015656776214f4ca7031fd6c822dff1</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type>.split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>consumer_name</element>
+            <position>11</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>c9f3748af55f425d8ad465eede920f2a</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>consumer_email</element>
+            <position>12</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>47b728138f2a4b6f8b74f45d63ec6a7c</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>consumer_phone</element>
+            <position>13</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>ec9dc9cb0b464769afcb720836f258ca</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>city</element>
+            <position>14</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>b1cd2c5de8184036b0517ff111917459</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>pin_code</element>
+            <position>15</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>6f8f11e10b364fd19763fb564e02391f</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>latitude</element>
+            <position>16</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>67a86efa78cd4a4f9bd6bedcbe436ca9</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>longitude</element>
+            <position>17</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>170854ac38294e8eaee4f0b763a97927</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>jurisdiction</element>
+            <position>18</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>c597fa71ba9b48f58ebcac8f59d5a878</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>assigned_official_name</element>
+            <position>19</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>76947353dab34024a9c042eac370aa7b</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>assigned_official_email</element>
+            <position>20</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>8757e4bba2204f50bfd6c59604cb73bd</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.end_split</element>
+            <position>21</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>951f7da2be0e4be1bd4dc862cc689411</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type>.end_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>short_description</element>
+            <position>22</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>96a8faf1364f40c7aa341fde41e42edc</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>description</element>
+            <position>23</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>398d01d8361c442ebd2d8ca668bc97b0</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>address_landmark</element>
+            <position>24</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>33e880a7b0d244079de8fc55c0474ba6</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>keywords</element>
+            <position>25</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>ed822373b37143b8b4a392073ccefd76</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>evidence_photo</element>
+            <position>26</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>684ca3fa0c8c4b69bee870d221e68e70</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>ai_triage_notes</element>
+            <position>27</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>36485a8e10a6424abbe14797c3a02b08</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>communication_log</element>
+            <position>28</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>94f4152ad5524145b352097ff556a399</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>resolution_notes</element>
+            <position>29</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_id>80e476e85b9a43aea6b12211189d34f3</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="SafeBite Complaint" display_value="SafeBite Complaint" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">75056f616797469bba6da67cb3c179a1</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_section action="INSERT_OR_UPDATE">
+            <caption>SafeBite Complaint</caption>
+            <header>false</header>
+            <name>x_2352569_safebite_complaint</name>
+            <roles/>
+            <sys_class_name>sys_ui_section</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-15 12:24:01</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_id>75056f616797469bba6da67cb3c179a1</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>x_2352569_safebite_complaint</sys_name>
+            <sys_overrides/>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_ui_section_75056f616797469bba6da67cb3c179a1</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-15 12:24:01</sys_updated_on>
+            <sys_user/>
+            <title>false</title>
+            <view display_value="Default view" name="NULL">Default view</view>
+            <view_name/>
+        </sys_ui_section>
+    </sys_ui_section>
+</record_update>

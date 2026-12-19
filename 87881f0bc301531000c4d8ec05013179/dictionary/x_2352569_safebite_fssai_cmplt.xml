@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="f09a56cfe52e4821a6b570ffbfcd606b" extends="task" label="FSSAI Complaint" name="x_2352569_safebite_fssai_cmplt" type="collection">
+        <element label="Consumer Phone" max_length="20" name="consumer_phone" type="string"/>
+        <element label="Violation Reason" max_length="1000" name="violation_reason" type="string"/>
+        <element label="Latitude" max_length="15" name="latitude" type="decimal"/>
+        <element choice="1" label="Complaint Category" max_length="40" name="complaint_category" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Packaged Food" sequence="0" value="packaged_food"/>
+                <element inactive_on_update="false" label="Food Premises" sequence="1" value="food_premises"/>
+                <element inactive_on_update="false" label="Online Aggregator" sequence="2" value="online_aggregator"/>
+            </choice>
+        </element>
+        <element label="State" max_length="100" name="location_state" type="string"/>
+        <element label="City" max_length="100" name="city" type="string"/>
+        <element label="Mobile Verified" max_length="0" name="mobile_verified" type="boolean"/>
+        <element label="FBO / Brand Name" max_length="150" name="fbo_name" type="string"/>
+        <element label="Longitude" max_length="15" name="longitude" type="decimal"/>
+        <element label="FSSAI License No" max_length="20" name="fssai_license_no" type="string"/>
+    </element>
+</database>

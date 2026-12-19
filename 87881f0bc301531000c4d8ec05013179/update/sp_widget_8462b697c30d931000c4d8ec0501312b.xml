@@ -1,0 +1,1697 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $timeout) {
+    var c = this;
+    c.tab = 'library';
+    c.selectedCategory = 'All';
+    c.filterQuery = '';
+    c.chatInput = '';
+    c.sending = false;
+    c.cameraOpen = false;
+    c.pendingImage = null;
+
+    var activeStream = null;
+
+    function stopMediaStream() {
+        if (activeStream) {
+            var tracks = activeStream.getTracks ? activeStream.getTracks() : [];
+            for (var i = 0; i < tracks.length; i++) {
+                tracks[i].stop();
+            }
+            activeStream = null;
+        }
+        c.cameraOpen = false;
+    }
+
+    $scope.$on('$destroy', stopMediaStream);
+
+    c.categories = ['All', 'Dairy & Fats', 'Spices & Condiments', 'Grains & Pulses', 'Sweeteners & Beverages'];
+
+    c.rapidTests = [
+        {
+            id: 'milk-water',
+            category: 'Dairy & Fats',
+            duration: '30 sec',
+            food: 'Milk',
+            adulterant: 'Added Water',
+            image: '',
+            method: 'Put a drop of milk on a polished slanting marble or steel surface and observe how it flows.',
+            pureResult: 'Flows slowly leaving a distinct white trail behind.',
+            adulteratedResult: 'Flows immediately without leaving any white mark.'
+        },
+        {
+            id: 'milk-detergent',
+            category: 'Dairy & Fats',
+            duration: '1 min',
+            food: 'Milk (Synthetic)',
+            adulterant: 'Detergent / Soap',
+            image: '',
+            method: 'Take 5–10 ml of milk with an equal amount of water in a bottle and shake vigorously for 15 seconds.',
+            pureResult: 'Forms a thin layer of foam that settles quickly.',
+            adulteratedResult: 'Forms dense, persistent soapy lather that stays.'
+        },
+        {
+            id: 'ghee-vanaspati',
+            category: 'Dairy & Fats',
+            duration: '2 min',
+            food: 'Ghee / Butter',
+            adulterant: 'Vanaspati / Mashed Potato',
+            image: '',
+            method: 'Melt 1 tsp ghee in a transparent bowl, add 2–3 drops of iodine tincture (or betadine), and swirl.',
+            pureResult: 'Remains brownish-yellow with no blue tint.',
+            adulteratedResult: 'Turns dark blue or violet immediately due to starch.'
+        },
+        {
+            id: 'turmeric-metanil',
+            category: 'Spices & Condiments',
+            duration: '1 min',
+            food: 'Turmeric Powder (Haldi)',
+            adulterant: 'Metanil Yellow / Lead Chromate',
+            image: '',
+            method: 'Add 1 tsp turmeric powder to a glass of warm water without stirring and let it settle.',
+            pureResult: 'Settles cleanly at the bottom leaving pale yellow water.',
+            adulteratedResult: 'Leaves strong bright-yellow streaks while settling.'
+        },
+        {
+            id: 'chilli-brick',
+            category: 'Spices & Condiments',
+            duration: '2 min',
+            food: 'Red Chilli Powder',
+            adulterant: 'Brick Powder / Artificial Dye',
+            image: '',
+            method: 'Sprinkle 1 tsp chilli powder onto the surface of a glass of plain water and wait 60 seconds.',
+            pureResult: 'Floats slowly and colors water lightly without gritty residue.',
+            adulteratedResult: 'Brick dust sinks rapidly; synthetic dye leaves deep red streaks.'
+        },
+        {
+            id: 'pepper-papaya',
+            category: 'Spices & Condiments',
+            duration: '1 min',
+            food: 'Black Pepper (Whole)',
+            adulterant: 'Dried Papaya Seeds',
+            image: '',
+            method: 'Drop a spoonful of whole black peppercorns into a glass of water and stir gently.',
+            pureResult: 'Heavy black peppercorns sink to the bottom.',
+            adulteratedResult: 'Lighter hollow papaya seeds float to the surface.'
+        },
+        {
+            id: 'honey-sugar',
+            category: 'Sweeteners & Beverages',
+            duration: '30 sec',
+            food: 'Honey',
+            adulterant: 'Sugar Syrup / Jaggery Water',
+            image: '',
+            method: 'Pour 1 tsp of honey slowly into a transparent glass of room-temperature water.',
+            pureResult: 'Settles intact as a dense lump at the bottom without dissolving.',
+            adulteratedResult: 'Disperses and dissolves rapidly in water on the way down.'
+        },
+        {
+            id: 'tea-dye',
+            category: 'Sweeteners & Beverages',
+            duration: '1 min',
+            food: 'Tea Leaves',
+            adulterant: 'Coal Tar Dye / Exhausted Tea',
+            image: '',
+            method: 'Sprinkle a pinch of dry tea leaves onto a moistened white filter paper or tissue.',
+            pureResult: 'No immediate color spots appear on the damp paper.',
+            adulteratedResult: 'Yellow, orange, or red dye spots stain the paper immediately.'
+        },
+        {
+            id: 'cumin-grass',
+            category: 'Spices & Condiments',
+            duration: '30 sec',
+            food: 'Cumin Seeds (Jeera)',
+            adulterant: 'Charcoal-Coated Grass Seeds',
+            image: '',
+            method: 'Rub a small pinch of cumin seeds firmly between your palms.',
+            pureResult: 'Palms stay clean with natural aromatic oil.',
+            adulteratedResult: 'Palms turn black from loose charcoal coating.'
+        },
+        {
+            id: 'salt-chalk',
+            category: 'Grains & Pulses',
+            duration: '1 min',
+            food: 'Common Salt / Powdered Sugar',
+            adulterant: 'White Chalk Powder',
+            image: '',
+            method: 'Stir 1 tsp of salt or powdered sugar into a clear glass of water.',
+            pureResult: 'Dissolves completely leaving crystal-clear water.',
+            adulteratedResult: 'Water turns cloudy white and chalk settles at the bottom.'
+        }
+    ];
+
+    // Fetch real food photos from Open Food Facts via Server Script
+    c.server.get({ action: 'get_test_photos' }).then(function(res) {
+        var photos = (res && res.data && res.data.photos) || {};
+        for (var i = 0; i < c.rapidTests.length; i++) {
+            var id = c.rapidTests[i].id;
+            if (photos[id]) {
+                c.rapidTests[i].image = photos[id];
+            }
+        }
+    });
+
+    function getWelcomeMessage() {
+        return {
+            role: 'ai',
+            text: 'Hello! I am the SafeBite Lab AI Advisor. Ask how to test any food item at home, or use the Camera / Photo buttons below to upload a picture of your test result for instant visual analysis.',
+            suggestions: [
+                'How to test Paneer for starch?',
+                'Check Mustard Oil purity',
+                'How to test Jaggery for washing soda?'
+            ]
+        };
+    }
+
+    c.messages = [getWelcomeMessage()];
+
+    function scrollToBottom() {
+        $timeout(function() {
+            var el = document.getElementById('sb-testing-chat-scroll');
+            if (el) {
+                el.scrollTop = el.scrollHeight;
+            }
+        }, 60);
+    }
+
+    c.setTab = function(t) {
+        if (t !== 'ai') {
+            stopMediaStream();
+        }
+        c.tab = t;
+        if (t === 'ai') {
+            scrollToBottom();
+        }
+    };
+
+    c.resetChat = function() {
+        stopMediaStream();
+        c.pendingImage = null;
+        c.messages = [getWelcomeMessage()];
+        c.chatInput = '';
+    };
+
+    function compressImageDataUrl(rawDataUrl, fileName, callback) {
+        var img = new Image();
+        img.onload = function() {
+            var maxDim = 960;
+            var w = img.width;
+            var h = img.height;
+            if (w > maxDim || h > maxDim) {
+                if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                }
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            var compressedUrl = canvas.toDataURL('image/jpeg', 0.82);
+            var base64Part = compressedUrl.split(',')[1];
+            callback({
+                name: fileName || 'Sample Photo',
+                mimeType: 'image/jpeg',
+                dataUrl: compressedUrl,
+                base64: base64Part
+            });
+        };
+        img.src = rawDataUrl;
+    }
+
+    c.triggerUpload = function() {
+        var el = document.getElementById('sb-advisor-file-input');
+        if (el) el.click();
+    };
+
+    c.openCamera = function() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            var fallback = document.getElementById('sb-advisor-cam-fallback');
+            if (fallback) fallback.click();
+            return;
+        }
+
+        stopMediaStream();
+        c.cameraOpen = true;
+
+        navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment' },
+            audio: false
+        }).then(function(stream) {
+            $scope.$apply(function() {
+                activeStream = stream;
+                $timeout(function() {
+                    var video = document.getElementById('sb-advisor-video');
+                    if (video) {
+                        video.srcObject = stream;
+                        video.play();
+                    }
+                }, 50);
+            });
+        }).catch(function() {
+            $scope.$apply(function() {
+                c.cameraOpen = false;
+                var fallback = document.getElementById('sb-advisor-cam-fallback');
+                if (fallback) fallback.click();
+            });
+        });
+    };
+
+    c.closeCamera = function() {
+        stopMediaStream();
+    };
+
+    c.capturePhoto = function() {
+        var video = document.getElementById('sb-advisor-video');
+        if (!video || !video.videoWidth) return;
+
+        var maxDim = 960;
+        var w = video.videoWidth;
+        var h = video.videoHeight;
+        if (w > maxDim || h > maxDim) {
+            if (w > h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+            } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+            }
+        }
+
+        var canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        var ctx = canvas.getContext('2d');
+        ctx.drawImage(video, 0, 0, w, h);
+
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        stopMediaStream();
+
+        c.pendingImage = {
+            name: 'Camera Capture',
+            mimeType: 'image/jpeg',
+            dataUrl: dataUrl,
+            base64: dataUrl.split(',')[1]
+        };
+    };
+
+    c.onFileSelected = function(input) {
+        if (!input.files || !input.files[0]) return;
+        var file = input.files[0];
+        var reader = new FileReader();
+        reader.onload = function(e) {
+            compressImageDataUrl(e.target.result, file.name, function(compressedObj) {
+                $scope.$apply(function() {
+                    c.pendingImage = compressedObj;
+                    input.value = '';
+                });
+            });
+        };
+        reader.readAsDataURL(file);
+    };
+
+    c.clearAttachment = function() {
+        c.pendingImage = null;
+    };
+
+    c.filteredTests = function() {
+        var q = String(c.filterQuery || '').toLowerCase().trim();
+        var out = [];
+        for (var i = 0; i < c.rapidTests.length; i++) {
+            var item = c.rapidTests[i];
+            var catOk = (c.selectedCategory === 'All' || item.category === c.selectedCategory);
+            var textOk = !q ||
+                item.food.toLowerCase().indexOf(q) !== -1 ||
+                item.adulterant.toLowerCase().indexOf(q) !== -1 ||
+                item.method.toLowerCase().indexOf(q) !== -1;
+            if (catOk && textOk) {
+                out.push(item);
+            }
+        }
+        return out;
+    };
+
+    c.startChatWithTopic = function(testItem) {
+        c.tab = 'ai';
+        var prompt = 'Give me a detailed home purity protocol, precautions, and alternative tests for ' +
+            testItem.food + ' (checking for ' + testItem.adulterant + ').';
+        c.sendQuickPrompt(prompt);
+    };
+
+    c.sendQuickPrompt = function(text) {
+        c.chatInput = text;
+        c.sendMessage();
+    };
+
+    c.sendMessage = function() {
+        var text = String(c.chatInput || '').replace(/^\s+|\s+$/g, '');
+        var attached = c.pendingImage;
+
+        if ((!text && !attached) || c.sending) return;
+
+        c.messages.push({
+            role: 'user',
+            text: text || 'Please inspect this sample photo for food purity or adulteration.',
+            imagePreview: attached ? attached.dataUrl : ''
+        });
+
+        c.chatInput = '';
+        c.pendingImage = null;
+        c.sending = true;
+        c.thinkingText = attached
+            ? 'Inspecting your sample photo with Vision AI...'
+            : 'Consulting FSSAI DART testing methods...';
+        scrollToBottom();
+
+        var historyPayload = [];
+        for (var i = 0; i < c.messages.length; i++) {
+            historyPayload.push({
+                role: c.messages[i].role,
+                text: c.messages[i].text
+            });
+        }
+
+        c.server.get({
+            action: 'chat_test',
+            history: historyPayload,
+            imageBase64: attached ? attached.base64 : '',
+            imageMime: attached ? attached.mimeType : ''
+        }).then(function(res) {
+            c.sending = false;
+            var r = (res && res.data && res.data.result) || {};
+            if (r.error) {
+                c.messages.push({
+                    role: 'ai',
+                    text: 'Sorry, I encountered an issue reaching the Lab AI: ' + r.error
+                });
+                scrollToBottom();
+                return;
+            }
+
+            c.messages.push({
+                role: 'ai',
+                text: String(r.reply || 'Here is the testing guidance based on FSSAI DART standards.').replace(/^\s+|\s+$/g, ''),
+                steps: r.steps || [],
+                pureSign: r.pure_sign || '',
+                adulteratedSign: r.adulterated_sign || '',
+                suggestions: r.follow_up_suggestions || []
+            });
+            scrollToBottom();
+        }, function(err) {
+            c.sending = false;
+            c.messages.push({
+                role: 'ai',
+                text: 'Network error (' + (err.status || 'Error') + ') while contacting Lab AI Advisor.'
+            });
+            scrollToBottom();
+        });
+    };
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.sb-page {&#13;
+  width: 100%;&#13;
+  max-width: 860px;&#13;
+  margin: 0 auto;&#13;
+  padding: 32px 20px 60px 20px;&#13;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;&#13;
+  color: #0F172A;&#13;
+}&#13;
+&#13;
+.sb-hidden-file {&#13;
+  display: none !important;&#13;
+}&#13;
+&#13;
+.sb-page button,&#13;
+.sb-page button:focus,&#13;
+.sb-page button:focus-visible,&#13;
+.sb-page input:focus {&#13;
+  outline: none !important;&#13;
+}&#13;
+&#13;
+/* Header &amp; Logo Lockup */&#13;
+.sb-hero-split {&#13;
+  width: 1120px;&#13;
+  max-width: calc(100vw - 36px);&#13;
+  position: relative;&#13;
+  left: 50%;&#13;
+  transform: translateX(-50%);&#13;
+  display: grid;&#13;
+  grid-template-columns: 1.15fr 1fr;&#13;
+  gap: 32px;&#13;
+  align-items: center;&#13;
+  margin-bottom: 28px;&#13;
+  background: linear-gradient(135deg, #FFFFFF 0%, #F8FAFC 62%, #ECFDF5 100%);&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 18px;&#13;
+  padding: 28px 34px;&#13;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);&#13;
+}&#13;
+.sb-hero-left { text-align: left; }&#13;
+.sb-brand-lockup { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 14px; }&#13;
+.sb-hero-logo { width: 40px; height: 40px; border-radius: 10px; object-fit: cover; border: 1.5px solid #94A3B8; background: #F5EFE6; }&#13;
+.sb-eyebrow-pill { display: inline-flex; align-items: center; background: #ECFDF5; border: 1.5px solid #6EE7B7; color: #059669; font-size: 12px; font-weight: 700; padding: 5px 13px; border-radius: 999px; }&#13;
+.sb-page-title { margin: 0 0 14px 0; font-size: 32px; font-weight: 800; color: #0F172A; letter-spacing: -0.03em; line-height: 1.15; }&#13;
+&#13;
+.sb-page-sub-box {&#13;
+  background: #F0FDF4;&#13;
+  border: 1px solid #BBF7D0;&#13;
+  border-left: 4px solid #059669;&#13;
+  border-radius: 0 12px 12px 0;&#13;
+  padding: 13px 16px;&#13;
+  margin-bottom: 16px;&#13;
+}&#13;
+.sb-page-sub { margin: 0; font-size: 14.5px; color: #1E293B; line-height: 1.6; }&#13;
+.sb-page-sub strong { color: #065F46; font-weight: 700; }&#13;
+&#13;
+.sb-hero-highlights { display: flex; flex-wrap: wrap; gap: 8px; }&#13;
+.sb-hl-chip { background: #FFFFFF; border: 1px solid #CBD5E1; color: #334155; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 8px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }&#13;
+&#13;
+.sb-hero-right { width: 100%; }&#13;
+.sb-hero-img-card { position: relative; border-radius: 14px; overflow: hidden; border: 1.5px solid #CBD5E1; aspect-ratio: 16 / 10; background: #E2E8F0; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08); }&#13;
+.sb-hero-photo { width: 100%; height: 100%; object-fit: cover; object-position: center; display: block; }&#13;
+.sb-hero-badge { position: absolute; bottom: 12px; left: 12px; display: inline-flex; align-items: center; gap: 7px; background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(6px); border: 1.5px solid #6EE7B7; color: #065F46; font-size: 12px; font-weight: 700; padding: 6px 13px; border-radius: 999px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14); }&#13;
+.sb-hero-badge-dot { width: 7px; height: 7px; border-radius: 50%; background: #059669; }&#13;
+&#13;
+@media (max-width: 900px) {&#13;
+  .sb-hero-split { width: 100%; max-width: 100%; left: 0; transform: none; grid-template-columns: 1fr; padding: 20px; gap: 18px; }&#13;
+  .sb-page-title { font-size: 26px; }&#13;
+}&#13;
+/* 2-Column Mode Switcher */&#13;
+.sb-seg-track {&#13;
+  background: #EEF2F6;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 14px;&#13;
+  padding: 5px;&#13;
+  display: grid;&#13;
+  grid-template-columns: repeat(2, 1fr);&#13;
+  gap: 6px;&#13;
+  margin-bottom: 18px;&#13;
+}&#13;
+&#13;
+.sb-seg-card {&#13;
+  border: 1.5px solid transparent;&#13;
+  background: transparent;&#13;
+  border-radius: 10px;&#13;
+  padding: 12px 10px;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+  align-items: center;&#13;
+  cursor: pointer;&#13;
+  transition: background-color 0.16s ease, border-color 0.16s ease;&#13;
+  color: #475569;&#13;
+}&#13;
+&#13;
+.sb-seg-card:hover { color: #0F172A; }&#13;
+&#13;
+.sb-seg-card.is-selected {&#13;
+  background: #FFFFFF;&#13;
+  border-color: #059669;&#13;
+  color: #0F172A;&#13;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);&#13;
+}&#13;
+&#13;
+.sb-seg-ico { margin-bottom: 5px; color: #64748B; }&#13;
+.sb-seg-card.is-selected .sb-seg-ico { color: #059669; }&#13;
+.sb-seg-title { font-size: 13.5px; font-weight: 700; }&#13;
+.sb-seg-hint { font-size: 11px; color: #94A3B8; margin-top: 2px; }&#13;
+&#13;
+/* Filter Card */&#13;
+.sb-main-card {&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 14px;&#13;
+  padding: 18px 20px;&#13;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);&#13;
+}&#13;
+&#13;
+.sb-field-wrap { position: relative; flex: 1; }&#13;
+.sb-field-ico { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #94A3B8; pointer-events: none; }&#13;
+&#13;
+.sb-field {&#13;
+  width: 100%;&#13;
+  height: 44px;&#13;
+  padding: 0 14px 0 40px;&#13;
+  border: 1.5px solid #94A3B8;&#13;
+  border-radius: 11px;&#13;
+  font-size: 14px;&#13;
+  color: #0F172A;&#13;
+  background: #FFFFFF;&#13;
+}&#13;
+&#13;
+.sb-field:focus {&#13;
+  border-color: #059669;&#13;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);&#13;
+}&#13;
+&#13;
+.sb-cat-row {&#13;
+  margin-top: 12px;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  gap: 7px;&#13;
+  flex-wrap: wrap;&#13;
+}&#13;
+&#13;
+.sb-cat-pill {&#13;
+  background: #F1F5F9;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  color: #475569;&#13;
+  font-size: 12px;&#13;
+  font-weight: 600;&#13;
+  padding: 5px 12px;&#13;
+  border-radius: 999px;&#13;
+  cursor: pointer;&#13;
+  transition: all 0.15s ease;&#13;
+}&#13;
+&#13;
+.sb-cat-pill:hover { border-color: #059669; color: #059669; }&#13;
+.sb-cat-pill.is-active { background: #059669; border-color: #059669; color: #FFFFFF; }&#13;
+&#13;
+/* Rapid Home Test Cards with Real Food Photos */&#13;
+.sb-grid-section { margin-top: 20px; }&#13;
+.sb-grid-caption { font-size: 13.5px; font-weight: 700; color: #0F172A; margin-bottom: 12px; }&#13;
+&#13;
+.sb-test-grid {&#13;
+  display: grid;&#13;
+  grid-template-columns: repeat(2, 1fr);&#13;
+  gap: 14px;&#13;
+}&#13;
+&#13;
+@media (max-width: 680px) { .sb-test-grid { grid-template-columns: 1fr; } }&#13;
+&#13;
+.sb-test-card {&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 14px;&#13;
+  padding: 14px 15px;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+  justify-content: space-between;&#13;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);&#13;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;&#13;
+}&#13;
+&#13;
+.sb-test-card:hover {&#13;
+  border-color: #059669;&#13;
+  transform: translateY(-2px);&#13;
+  box-shadow: 0 8px 18px -4px rgba(15, 23, 42, 0.09);&#13;
+}&#13;
+&#13;
+.sb-test-media {&#13;
+  position: relative;&#13;
+  height: 132px;&#13;
+  border-radius: 10px;&#13;
+  overflow: hidden;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  background: #FFFFFF;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  margin-bottom: 11px;&#13;
+}&#13;
+&#13;
+.sb-test-photo {&#13;
+  max-height: 118px;&#13;
+  max-width: 88%;&#13;
+  object-fit: contain;&#13;
+  display: block;&#13;
+  transition: transform 0.22s ease;&#13;
+}&#13;
+&#13;
+.sb-test-card:hover .sb-test-photo {&#13;
+  transform: scale(1.04);&#13;
+}&#13;
+&#13;
+@keyframes sbPhotoShimmer {&#13;
+  0% { background-position: -300px 0; }&#13;
+  100% { background-position: 300px 0; }&#13;
+}&#13;
+&#13;
+.sb-test-shimmer {&#13;
+  width: 100%;&#13;
+  height: 100%;&#13;
+  background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);&#13;
+  background-size: 600px 100%;&#13;
+  animation: sbPhotoShimmer 1.3s infinite linear;&#13;
+}&#13;
+&#13;
+.sb-cat-overlay {&#13;
+  position: absolute;&#13;
+  top: 8px;&#13;
+  left: 8px;&#13;
+  background: rgba(255, 255, 255, 0.95);&#13;
+  border: 1px solid #CBD5E1;&#13;
+  color: #059669;&#13;
+  font-size: 10.5px;&#13;
+  font-weight: 700;&#13;
+  padding: 2px 8px;&#13;
+  border-radius: 6px;&#13;
+}&#13;
+&#13;
+.sb-time-overlay {&#13;
+  position: absolute;&#13;
+  top: 8px;&#13;
+  right: 8px;&#13;
+  background: rgba(15, 23, 42, 0.8);&#13;
+  color: #FFFFFF;&#13;
+  font-size: 10.5px;&#13;
+  font-weight: 600;&#13;
+  padding: 2px 8px;&#13;
+  border-radius: 6px;&#13;
+}&#13;
+&#13;
+.sb-test-food { margin: 0 0 2px 0; font-size: 15.5px; font-weight: 800; color: #0F172A; }&#13;
+.sb-test-adulterant { font-size: 12px; color: #B91C1C; font-weight: 600; margin-bottom: 9px; }&#13;
+.sb-adv-lbl { color: #64748B; font-weight: 500; }&#13;
+&#13;
+.sb-method-box {&#13;
+  background: #F8FAFC;&#13;
+  border: 1px solid #E2E8F0;&#13;
+  border-radius: 9px;&#13;
+  padding: 8px 10px;&#13;
+  margin-bottom: 9px;&#13;
+}&#13;
+&#13;
+.sb-method-title {&#13;
+  font-size: 10px;&#13;
+  font-weight: 700;&#13;
+  text-transform: uppercase;&#13;
+  letter-spacing: 0.04em;&#13;
+  color: #475569;&#13;
+  margin-bottom: 2px;&#13;
+}&#13;
+&#13;
+.sb-method-text { margin: 0; font-size: 12.5px; color: #1E293B; line-height: 1.45; }&#13;
+.sb-outcome-stack { display: flex; flex-direction: column; gap: 5px; }&#13;
+&#13;
+.sb-outcome-ok, .sb-outcome-bad {&#13;
+  display: flex;&#13;
+  align-items: flex-start;&#13;
+  gap: 7px;&#13;
+  font-size: 12px;&#13;
+  line-height: 1.4;&#13;
+  color: #1E293B;&#13;
+}&#13;
+&#13;
+.sb-out-tag-ok {&#13;
+  background: #DCFCE7;&#13;
+  color: #166534;&#13;
+  font-size: 9.5px;&#13;
+  font-weight: 800;&#13;
+  padding: 2px 6px;&#13;
+  border-radius: 4px;&#13;
+  flex-shrink: 0;&#13;
+  margin-top: 1px;&#13;
+}&#13;
+&#13;
+.sb-out-tag-bad {&#13;
+  background: #FEE2E2;&#13;
+  color: #991B1B;&#13;
+  font-size: 9.5px;&#13;
+  font-weight: 800;&#13;
+  padding: 2px 6px;&#13;
+  border-radius: 4px;&#13;
+  flex-shrink: 0;&#13;
+  margin-top: 1px;&#13;
+}&#13;
+&#13;
+.sb-test-footer { margin-top: 11px; padding-top: 8px; border-top: 1px solid #E2E8F0; }&#13;
+&#13;
+.sb-ask-guide-btn {&#13;
+  width: 100%;&#13;
+  background: none;&#13;
+  border: none;&#13;
+  padding: 0;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: space-between;&#13;
+  font-size: 12px;&#13;
+  font-weight: 600;&#13;
+  color: #059669;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-ask-guide-btn:hover { color: #047857; }&#13;
+&#13;
+.sb-empty-state {&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 12px;&#13;
+  padding: 22px;&#13;
+  text-align: center;&#13;
+  font-size: 13.5px;&#13;
+  color: #475569;&#13;
+}&#13;
+&#13;
+/* ============================================================&#13;
+   INTERACTIVE AI TESTING ADVISOR CHATBOT + CAMERA&#13;
+   ============================================================ */&#13;
+.sb-chat-shell {&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 16px;&#13;
+  overflow: hidden;&#13;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+}&#13;
+&#13;
+.sb-chat-header {&#13;
+  padding: 14px 20px;&#13;
+  background: #FFFFFF;&#13;
+  border-bottom: 1.5px solid #E2E8F0;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: space-between;&#13;
+  gap: 12px;&#13;
+}&#13;
+&#13;
+.sb-chat-id { display: flex; align-items: center; gap: 11px; }&#13;
+&#13;
+.sb-chat-badge {&#13;
+  width: 38px;&#13;
+  height: 38px;&#13;
+  border-radius: 10px;&#13;
+  background: #ECFDF5;&#13;
+  border: 1.5px solid #A7F3D0;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  overflow: hidden;&#13;
+  flex-shrink: 0;&#13;
+}&#13;
+&#13;
+.sb-chat-logo { width: 100%; height: 100%; object-fit: cover; }&#13;
+.sb-chat-title { font-size: 15px; font-weight: 800; color: #0F172A; }&#13;
+&#13;
+.sb-chat-status {&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  gap: 6px;&#13;
+  font-size: 12px;&#13;
+  color: #64748B;&#13;
+  margin-top: 1px;&#13;
+}&#13;
+&#13;
+.sb-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #059669; }&#13;
+&#13;
+.sb-clear-btn {&#13;
+  background: #F8FAFC;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  color: #334155;&#13;
+  font-size: 12px;&#13;
+  font-weight: 600;&#13;
+  padding: 5px 12px;&#13;
+  border-radius: 8px;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-clear-btn:hover { border-color: #059669; color: #059669; }&#13;
+&#13;
+.sb-starter-bar {&#13;
+  padding: 10px 20px;&#13;
+  background: #F8FAFC;&#13;
+  border-bottom: 1px solid #E2E8F0;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  gap: 7px;&#13;
+  flex-wrap: wrap;&#13;
+}&#13;
+&#13;
+.sb-starter-lbl { font-size: 11.5px; font-weight: 700; color: #64748B; }&#13;
+&#13;
+.sb-starter-chip {&#13;
+  background: #FFFFFF;&#13;
+  border: 1px solid #CBD5E1;&#13;
+  color: #334155;&#13;
+  font-size: 11.5px;&#13;
+  font-weight: 500;&#13;
+  padding: 4px 10px;&#13;
+  border-radius: 999px;&#13;
+  cursor: pointer;&#13;
+  transition: border-color 0.15s ease, color 0.15s ease;&#13;
+}&#13;
+&#13;
+.sb-starter-chip:hover { border-color: #059669; color: #059669; }&#13;
+&#13;
+/* Live Camera Viewfinder Inside Chat */&#13;
+.sb-cam-panel {&#13;
+  padding: 16px 20px;&#13;
+  background: #F1F5F9;&#13;
+  border-bottom: 1.5px solid #CBD5E1;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+  align-items: center;&#13;
+}&#13;
+&#13;
+.sb-cam-box {&#13;
+  width: 100%;&#13;
+  max-width: 400px;&#13;
+  border: 2px solid #059669;&#13;
+  border-radius: 16px;&#13;
+  overflow: hidden;&#13;
+  background: #0F172A;&#13;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.12);&#13;
+}&#13;
+&#13;
+.sb-cam-video {&#13;
+  width: 100%;&#13;
+  max-height: 260px;&#13;
+  object-fit: cover;&#13;
+  display: block;&#13;
+}&#13;
+&#13;
+.sb-cam-controls {&#13;
+  margin-top: 12px;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  gap: 10px;&#13;
+}&#13;
+&#13;
+.sb-cam-cancel-btn {&#13;
+  height: 38px;&#13;
+  padding: 0 16px;&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #94A3B8;&#13;
+  color: #334155;&#13;
+  border-radius: 10px;&#13;
+  font-size: 13px;&#13;
+  font-weight: 600;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-cam-snap-btn {&#13;
+  height: 38px;&#13;
+  padding: 0 18px;&#13;
+  background: #059669;&#13;
+  border: 1.5px solid #047857;&#13;
+  color: #FFFFFF;&#13;
+  border-radius: 10px;&#13;
+  font-size: 13px;&#13;
+  font-weight: 600;&#13;
+  display: inline-flex;&#13;
+  align-items: center;&#13;
+  gap: 7px;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-cam-snap-btn:hover { background: #047857; }&#13;
+&#13;
+/* Message Stream */&#13;
+.sb-chat-messages {&#13;
+  height: 400px;&#13;
+  overflow-y: auto;&#13;
+  padding: 20px;&#13;
+  background: #F8FAFC;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+  gap: 14px;&#13;
+}&#13;
+&#13;
+.sb-msg-row { display: flex; align-items: flex-start; gap: 10px; }&#13;
+.sb-msg-row.is-user { justify-content: flex-end; }&#13;
+&#13;
+.sb-msg-avatar {&#13;
+  width: 30px;&#13;
+  height: 30px;&#13;
+  border-radius: 9px;&#13;
+  background: #ECFDF5;&#13;
+  border: 1.5px solid #A7F3D0;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  flex-shrink: 0;&#13;
+  margin-top: 2px;&#13;
+}&#13;
+&#13;
+.sb-msg-bubble {&#13;
+  max-width: 78%;&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #CBD5E1;&#13;
+  border-radius: 14px;&#13;
+  padding: 11px 14px;&#13;
+  font-size: 13.5px;&#13;
+  color: #0F172A;&#13;
+  line-height: 1.52;&#13;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);&#13;
+}&#13;
+&#13;
+.sb-msg-bubble.is-user {&#13;
+  background: #059669;&#13;
+  border-color: #047857;&#13;
+  color: #FFFFFF;&#13;
+}&#13;
+&#13;
+.sb-msg-img-wrap {&#13;
+  margin-bottom: 8px;&#13;
+  border-radius: 10px;&#13;
+  overflow: hidden;&#13;
+  border: 1px solid rgba(255, 255, 255, 0.35);&#13;
+  max-width: 240px;&#13;
+}&#13;
+&#13;
+.sb-msg-img {&#13;
+  width: 100%;&#13;
+  max-height: 180px;&#13;
+  object-fit: cover;&#13;
+  display: block;&#13;
+}&#13;
+&#13;
+.sb-msg-text {&#13;
+  white-space: pre-line;&#13;
+}&#13;
+&#13;
+.sb-chat-steps {&#13;
+  margin-top: 10px;&#13;
+  padding-top: 10px;&#13;
+  border-top: 1px solid #E2E8F0;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+  gap: 6px;&#13;
+}&#13;
+&#13;
+.sb-chat-steps-hdr { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #475569; }&#13;
+&#13;
+.sb-chat-step {&#13;
+  display: flex;&#13;
+  align-items: flex-start;&#13;
+  gap: 8px;&#13;
+  font-size: 12.5px;&#13;
+  color: #1E293B;&#13;
+  background: #F8FAFC;&#13;
+  border: 1px solid #E2E8F0;&#13;
+  padding: 6px 9px;&#13;
+  border-radius: 8px;&#13;
+}&#13;
+&#13;
+.sb-cstep-num {&#13;
+  width: 18px;&#13;
+  height: 18px;&#13;
+  border-radius: 50%;&#13;
+  background: #059669;&#13;
+  color: #FFFFFF;&#13;
+  font-size: 10.5px;&#13;
+  font-weight: 700;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  flex-shrink: 0;&#13;
+  margin-top: 1px;&#13;
+}&#13;
+&#13;
+.sb-chat-outcomes { margin-top: 9px; display: flex; flex-direction: column; gap: 5px; }&#13;
+&#13;
+.sb-co-ok {&#13;
+  background: #F0FDF4;&#13;
+  border: 1px solid #A7F3D0;&#13;
+  color: #14532D;&#13;
+  font-size: 12px;&#13;
+  padding: 6px 9px;&#13;
+  border-radius: 7px;&#13;
+}&#13;
+&#13;
+.sb-co-bad {&#13;
+  background: #FEF2F2;&#13;
+  border: 1px solid #FECACA;&#13;
+  color: #7F1D1D;&#13;
+  font-size: 12px;&#13;
+  padding: 6px 9px;&#13;
+  border-radius: 7px;&#13;
+}&#13;
+&#13;
+.sb-followup-row {&#13;
+  margin-top: 10px;&#13;
+  padding-top: 9px;&#13;
+  border-top: 1px dashed #CBD5E1;&#13;
+  display: flex;&#13;
+  flex-wrap: wrap;&#13;
+  gap: 6px;&#13;
+}&#13;
+&#13;
+.sb-followup-chip {&#13;
+  background: #ECFDF5;&#13;
+  border: 1px solid #6EE7B7;&#13;
+  color: #065F46;&#13;
+  font-size: 11.5px;&#13;
+  font-weight: 600;&#13;
+  padding: 4px 10px;&#13;
+  border-radius: 999px;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-followup-chip:hover { background: #D1FAE5; border-color: #059669; }&#13;
+&#13;
+.sb-thinking-bubble { display: flex; align-items: center; gap: 10px; }&#13;
+.sb-thinking-lbl { font-size: 12.5px; color: #64748B; }&#13;
+&#13;
+.sb-typing-dots { display: inline-flex; gap: 4px; }&#13;
+.sb-typing-dots span {&#13;
+  width: 6px;&#13;
+  height: 6px;&#13;
+  border-radius: 50%;&#13;
+  background: #059669;&#13;
+  animation: sbDotBounce 1.2s infinite ease-in-out;&#13;
+}&#13;
+.sb-typing-dots span:nth-child(2) { animation-delay: 0.2s; }&#13;
+.sb-typing-dots span:nth-child(3) { animation-delay: 0.4s; }&#13;
+&#13;
+@keyframes sbDotBounce {&#13;
+  0%, 80%, 100% { opacity: 0.3; transform: scale(0.85); }&#13;
+  40% { opacity: 1; transform: scale(1.15); }&#13;
+}&#13;
+&#13;
+/* Attached Image Preview Bar */&#13;
+.sb-attach-bar {&#13;
+  padding: 10px 16px;&#13;
+  background: #F0FDF4;&#13;
+  border-top: 1.5px solid #A7F3D0;&#13;
+}&#13;
+&#13;
+.sb-attach-card {&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  gap: 10px;&#13;
+  background: #FFFFFF;&#13;
+  border: 1.5px solid #6EE7B7;&#13;
+  border-radius: 10px;&#13;
+  padding: 6px 10px;&#13;
+}&#13;
+&#13;
+.sb-attach-thumb {&#13;
+  width: 44px;&#13;
+  height: 44px;&#13;
+  border-radius: 7px;&#13;
+  object-fit: cover;&#13;
+  border: 1px solid #CBD5E1;&#13;
+  flex-shrink: 0;&#13;
+}&#13;
+&#13;
+.sb-attach-meta {&#13;
+  flex: 1;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+  min-width: 0;&#13;
+}&#13;
+&#13;
+.sb-attach-name {&#13;
+  font-size: 12.5px;&#13;
+  font-weight: 700;&#13;
+  color: #0F172A;&#13;
+  white-space: nowrap;&#13;
+  overflow: hidden;&#13;
+  text-overflow: ellipsis;&#13;
+}&#13;
+&#13;
+.sb-attach-hint {&#13;
+  font-size: 11px;&#13;
+  color: #059669;&#13;
+}&#13;
+&#13;
+.sb-attach-remove {&#13;
+  width: 26px;&#13;
+  height: 26px;&#13;
+  border-radius: 50%;&#13;
+  background: #F1F5F9;&#13;
+  border: 1px solid #CBD5E1;&#13;
+  color: #475569;&#13;
+  font-size: 16px;&#13;
+  line-height: 1;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-attach-remove:hover { background: #FEE2E2; border-color: #FCA5A5; color: #B91C1C; }&#13;
+&#13;
+/* Composer Bar with Camera + Upload + Text + Send */&#13;
+.sb-chat-composer {&#13;
+  padding: 12px 16px;&#13;
+  background: #FFFFFF;&#13;
+  border-top: 1.5px solid #E2E8F0;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  gap: 8px;&#13;
+}&#13;
+&#13;
+.sb-media-btn {&#13;
+  width: 42px;&#13;
+  height: 42px;&#13;
+  border-radius: 11px;&#13;
+  background: #F8FAFC;&#13;
+  border: 1.5px solid #94A3B8;&#13;
+  color: #334155;&#13;
+  display: inline-flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  flex-shrink: 0;&#13;
+  cursor: pointer;&#13;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;&#13;
+}&#13;
+&#13;
+.sb-media-btn:hover:not(:disabled) {&#13;
+  border-color: #059669;&#13;
+  color: #059669;&#13;
+  background: #ECFDF5;&#13;
+}&#13;
+&#13;
+.sb-media-btn:disabled { opacity: 0.45; cursor: not-allowed; }&#13;
+&#13;
+.sb-chat-input {&#13;
+  flex: 1;&#13;
+  height: 42px;&#13;
+  padding: 0 14px;&#13;
+  border: 1.5px solid #94A3B8;&#13;
+  border-radius: 11px;&#13;
+  font-size: 13.5px;&#13;
+  color: #0F172A;&#13;
+  background: #FFFFFF;&#13;
+}&#13;
+&#13;
+.sb-chat-input:focus {&#13;
+  border-color: #059669;&#13;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);&#13;
+}&#13;
+&#13;
+.sb-send-btn {&#13;
+  height: 42px;&#13;
+  padding: 0 18px;&#13;
+  background-color: #059669 !important;&#13;
+  color: #FFFFFF !important;&#13;
+  border: 1.5px solid #047857 !important;&#13;
+  border-radius: 11px !important;&#13;
+  font-size: 13.5px;&#13;
+  font-weight: 600;&#13;
+  display: inline-flex;&#13;
+  align-items: center;&#13;
+  gap: 7px;&#13;
+  cursor: pointer;&#13;
+}&#13;
+&#13;
+.sb-send-btn:hover:not(:disabled) { background-color: #047857 !important; }&#13;
+.sb-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>true</has_preview>
+        <id>safebite_testing</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>SafeBite Testing Guide</name>
+        <option_schema/>
+        <public>false</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  var portalGr = new GlideRecord('sp_portal');
+  portalGr.addQuery('url_suffix', 'safebite');
+  portalGr.setLimit(1);
+  portalGr.query();
+  if (portalGr.next()) {
+    var logoVal = portalGr.getDisplayValue('logo') || portalGr.getValue('logo') || '';
+    if (logoVal && logoVal.indexOf('.') === -1 && logoVal.indexOf('/') === -1) {
+      logoVal = logoVal + '.iix';
+    }
+    data.portalLogo = logoVal;
+    data.portalTitle = portalGr.getValue('title') || 'SafeBite';
+  } 
+  data.heroImageUrl = '/x_2352569_safebite.foodtestingtesting.png';
+  var imgGr = new GlideRecord('db_image');
+  imgGr.addQuery('name', 'CONTAINS', 'foodtesting');
+  imgGr.orderByDesc('sys_updated_on');
+  imgGr.setLimit(1);
+  imgGr.query();
+  if (imgGr.next()) {
+    var imgId = imgGr.getValue('image');
+    data.heroImageUrl = imgId ? ('/' + imgId + '.iix') : ('/' + imgGr.getValue('name'));
+  }
+  else {
+    data.portalLogo = '';
+    data.portalTitle = 'SafeBite';
+  }
+
+  function fetchOffPhoto(queryTerm) {
+    try {
+      var rm = new sn_ws.RESTMessageV2();
+      var url = 'https://search.openfoodfacts.org/search?q=' +
+        encodeURIComponent(queryTerm) +
+        '&page_size=4&fields=image_front_url,image_front_small_url';
+      rm.setEndpoint(url);
+      rm.setHttpMethod('GET');
+      rm.setRequestHeader('User-Agent', 'SafeBiteServiceNow/1.0 (safebite-portal@example.com)');
+      rm.setHttpTimeout(5000);
+      var res = rm.execute();
+      if (res.getStatusCode() === 200) {
+        var parsed = JSON.parse(res.getBody());
+        var hits = parsed.hits || parsed.products || [];
+        for (var i = 0; i < hits.length; i++) {
+          var img = hits[i].image_front_url || hits[i].image_front_small_url || '';
+          if (img && img.indexOf('http') === 0) {
+            return img;
+          }
+        }
+      }
+    } catch (e) {}
+    return '';
+  }
+
+  // Load & cache real food photos for the 10 rapid test cards
+  if (input && input.action === 'get_test_photos') {
+    var propName = 'x_2352569_safebite.test_food_photos_v1';
+    var cachedStr = gs.getProperty(propName, '');
+    if (cachedStr) {
+      try {
+        var cachedObj = JSON.parse(cachedStr);
+        if (cachedObj && cachedObj['milk-water']) {
+          data.photos = cachedObj;
+          return;
+        }
+      } catch (e) {}
+    }
+
+    var searchTerms = {
+      'milk-water': 'amul milk',
+      'milk-detergent': 'toned milk',
+      'ghee-vanaspati': 'cow ghee',
+      'turmeric-metanil': 'turmeric powder',
+      'chilli-brick': 'red chilli powder',
+      'pepper-papaya': 'black pepper whole',
+      'honey-sugar': 'pure honey',
+      'tea-dye': 'assam tea leaves',
+      'cumin-grass': 'cumin seeds jeera',
+      'salt-chalk': 'iodized salt'
+    };
+
+    var map = {};
+    for (var key in searchTerms) {
+      if (searchTerms.hasOwnProperty(key)) {
+        map[key] = fetchOffPhoto(searchTerms[key]);
+      }
+    }
+
+    if (map['milk-water']) {
+      gs.setProperty(propName, JSON.stringify(map));
+    }
+    data.photos = map;
+    return;
+  }
+
+  if (!input || input.action !== 'chat_test') {
+    return;
+  }
+
+  try {
+    var history = input.history || [];
+    var imageBase64 = String(input.imageBase64 || '').trim();
+    var imageMime = String(input.imageMime || 'image/jpeg').trim();
+    var hasImage = imageBase64.length > 0;
+
+    var sysInstruction = 'You are SafeBite Lab AI Advisor, an FSSAI DART food purity and adulteration testing specialist with visual sample inspection capabilities. ' +
+      'When the user attaches an image of a food sample or home test (such as iodine starch test, water test, foam/lather, spice sedimentation, or color change), carefully inspect the visual cues in the image and explain whether it looks pure or adulterated and why. ' +
+      'Return ONLY a valid JSON object (no markdown, no extra text) with these exact keys:\n' +
+      '{\n' +
+      '  "reply": "Clear conversational explanation or visual inspection finding (2-4 sentences)",\n' +
+      '  "steps": ["Optional step 1", "Optional step 2"],\n' +
+      '  "pure_sign": "Visual indicator if pure (or empty string)",\n' +
+      '  "adulterated_sign": "Visual indicator if adulterated (or empty string)",\n' +
+      '  "follow_up_suggestions": ["Short follow-up question 1", "Short follow-up question 2"]\n' +
+      '}';
+
+    var messages = [
+      { role: 'system', content: sysInstruction }
+    ];
+
+    var startIdx = history.length > 8 ? history.length - 8 : 0;
+    for (var i = startIdx; i < history.length; i++) {
+      var turn = history[i];
+      if (!turn) continue;
+      var isLastTurn = (i === history.length - 1);
+      var turnText = String(turn.text || '').trim();
+
+      if (isLastTurn && hasImage) {
+        var promptText = turnText || 'Please inspect this food/test sample photo for signs of adulteration or purity and explain what the visual result indicates.';
+        messages.push({
+          role: 'user',
+          content: [
+            { type: 'text', text: promptText + '\n\nRespond strictly with the JSON schema specified.' },
+            { type: 'image_url', image_url: { url: 'data:' + imageMime + ';base64,' + imageBase64 } }
+          ]
+        });
+      } else if (turnText) {
+        messages.push({
+          role: turn.role === 'user' ? 'user' : 'assistant',
+          content: turnText
+        });
+      }
+    }
+
+    var svc = new SafeBiteService();
+    data.result = svc._callGroqWithFallback(messages, hasImage);
+  } catch (ex) {
+    data.result = { error: 'AI Lab Advisor error: ' + ex.message };
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 17:47:17</sys_created_on>
+        <sys_id>8462b697c30d931000c4d8ec0501312b</sys_id>
+        <sys_mod_count>8</sys_mod_count>
+        <sys_name>SafeBite Testing Guide</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_widget_8462b697c30d931000c4d8ec0501312b</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-16 09:34:05</sys_updated_on>
+        <template><![CDATA[<div class="sb-page">
+  <!-- Centered Header with SafeBite Logo & Title -->
+<div class="sb-hero-split">
+    <div class="sb-hero-left">
+      <div class="sb-brand-lockup">
+        <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="{{data.portalTitle}}" class="sb-hero-logo">
+        <div class="sb-eyebrow-pill">
+          <span>{{data.portalTitle || 'SafeBite'}} • FSSAI DART Purity Standards</span>
+        </div>
+      </div>
+
+      <h1 class="sb-page-title">Food Adulteration Testing Guide</h1>
+
+      <div class="sb-page-sub-box">
+        <p class="sb-page-sub">
+          Run quick, science-backed <strong>FSSAI home purity tests</strong> on everyday staples like <strong>milk, paneer, spices, honey, and edible oils</strong>—detect common adulterants in minutes before your family consumes them.
+        </p>
+      </div>
+
+      <div class="sb-hero-highlights">
+        <span class="sb-hl-chip">✓ 2-Min Home Checks</span>
+        <span class="sb-hl-chip">✓ Zero Lab Equipment</span>
+        <span class="sb-hl-chip">✓ AI Photo Verification</span>
+      </div>
+    </div>
+
+    <div class="sb-hero-right">
+      <div class="sb-hero-img-card">
+        <img ng-src="{{data.heroImageUrl}}"
+             alt="Food Safety Laboratory Testing"
+             class="sb-hero-photo"
+             width="640"
+             height="400"
+             loading="eager"
+             fetchpriority="high"
+             decoding="async">
+        <div class="sb-hero-badge">
+          <span class="sb-hero-badge-dot"></span>
+          <span>FSSAI Verified Protocols</span>
+        </div>
+      </div>
+    </div>
+  </div>
+      <h1 class="sb-page-title">Food Adulteration Testing Guide</h1>
+      <p class="sb-page-sub">Run quick, science-backed FSSAI home purity tests on everyday staples like milk, paneer, spices, honey, and edible oils before your family consumes them.</p>
+    </div>
+
+    
+  
+
+  <!-- 2-Column Mode Switcher -->
+  <div class="sb-seg-track">
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'library'}" ng-click="c.setTab('library')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M9 3h6"/><path d="M10 3v6.5L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/>
+      </svg>
+      <div class="sb-seg-title">Rapid Home Tests</div>
+      <div class="sb-seg-hint">Visual FSSAI DART Library</div>
+    </button>
+
+    <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'ai'}" ng-click="c.setTab('ai')">
+      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <div class="sb-seg-title">AI Testing Advisor</div>
+      <div class="sb-seg-hint">Chat + Camera / Photo AI</div>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       TAB 1: VISUAL RAPID HOME TESTS LIBRARY
+       ========================================================= -->
+  <div ng-if="c.tab === 'library'">
+    <div class="sb-main-card">
+      <div class="sb-field-wrap">
+        <svg class="sb-field-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+        </svg>
+        <input type="text" class="sb-field" ng-model="c.filterQuery" placeholder="Search food or adulterant (e.g., Milk, Turmeric, Honey, Ghee, Pepper)...">
+      </div>
+
+      <div class="sb-cat-row">
+        <button type="button"
+                class="sb-cat-pill"
+                ng-repeat="cat in c.categories"
+                ng-class="{'is-active': c.selectedCategory === cat}"
+                ng-click="c.selectedCategory = cat">
+          {{cat}}
+        </button>
+      </div>
+    </div>
+
+    <div class="sb-grid-section">
+      <div class="sb-grid-caption">{{c.filteredTests().length}} rapid home tests available:</div>
+
+      <div class="sb-test-grid">
+        <div class="sb-test-card" ng-repeat="t in c.filteredTests() track by t.id">
+          <div>
+            <!-- Real Food Photo Container -->
+            <div class="sb-test-media">
+              <img ng-if="t.image"
+                   ng-src="{{t.image}}"
+                   alt="{{t.food}}"
+                   referrerpolicy="no-referrer"
+                   class="sb-test-photo">
+
+              <div ng-if="!t.image" class="sb-test-shimmer"></div>
+
+              <span class="sb-cat-overlay">{{t.category}}</span>
+              <span class="sb-time-overlay">{{t.duration}}</span>
+            </div>
+
+            <h3 class="sb-test-food">{{t.food}}</h3>
+            <div class="sb-test-adulterant">
+              <span class="sb-adv-lbl">Detects:</span> {{t.adulterant}}
+            </div>
+
+            <div class="sb-method-box">
+              <div class="sb-method-title">Test Procedure</div>
+              <p class="sb-method-text">{{t.method}}</p>
+            </div>
+
+            <div class="sb-outcome-stack">
+              <div class="sb-outcome-ok">
+                <span class="sb-out-tag-ok">PURE</span>
+                <span>{{t.pureResult}}</span>
+              </div>
+              <div class="sb-outcome-bad">
+                <span class="sb-out-tag-bad">ADULTERATED</span>
+                <span>{{t.adulteratedResult}}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="sb-test-footer">
+            <button type="button" class="sb-ask-guide-btn" ng-click="c.startChatWithTopic(t)">
+              <span>Ask AI Advisor About This Test</span>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-empty-state" ng-if="c.filteredTests().length === 0">
+        No matching test in the rapid library. Switch to <strong>AI Testing Advisor</strong> to ask about "{{c.filterQuery}}".
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       TAB 2: INTERACTIVE AI TESTING ADVISOR CHATBOT + VISION CAMERA
+       ========================================================= -->
+  <div ng-if="c.tab === 'ai'" class="sb-chat-shell">
+    <!-- Chat Top Header -->
+    <div class="sb-chat-header">
+      <div class="sb-chat-id">
+        <div class="sb-chat-badge">
+          <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="" class="sb-chat-logo">
+          <svg ng-if="!data.portalLogo" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2">
+            <path d="M9 3h6"/><path d="M10 3v6.5L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/>
+          </svg>
+        </div>
+        <div>
+          <div class="sb-chat-title">{{data.portalTitle}} Lab AI Advisor</div>
+          <div class="sb-chat-status">
+            <span class="sb-live-dot"></span>
+            <span>Interactive Purity Chat &amp; Visual Sample Inspector</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="sb-clear-btn" ng-click="c.resetChat()" ng-if="c.messages.length > 1">
+        New Chat
+      </button>
+    </div>
+
+    <!-- Starter Prompt Chips -->
+    <div class="sb-starter-bar">
+      <span class="sb-starter-lbl">Quick prompts:</span>
+      <button type="button" class="sb-starter-chip" ng-click="c.sendQuickPrompt('How do I test Paneer at home for starch or synthetic milk?')">
+        Test Paneer for starch
+      </button>
+      <button type="button" class="sb-starter-chip" ng-click="c.sendQuickPrompt('How can I check Mustard Oil for Argemone oil adulteration?')">
+        Check Mustard Oil
+      </button>
+      <button type="button" class="sb-starter-chip" ng-click="c.openCamera()">
+        Snap Test Sample Photo
+      </button>
+      <button type="button" class="sb-starter-chip" ng-click="c.triggerUpload()">
+        Upload Test Result Image
+      </button>
+    </div>
+
+    <!-- Live Camera Viewfinder Overlay Inside Chat -->
+    <div class="sb-cam-panel" ng-if="c.cameraOpen">
+      <div class="sb-cam-box">
+        <video id="sb-advisor-video" autoplay playsinline muted class="sb-cam-video"></video>
+      </div>
+      <div class="sb-cam-controls">
+        <button type="button" class="sb-cam-cancel-btn" ng-click="c.closeCamera()">Cancel</button>
+        <button type="button" class="sb-cam-snap-btn" ng-click="c.capturePhoto()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span>Capture Sample Photo</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Conversation Message Stream -->
+    <div class="sb-chat-messages" id="sb-testing-chat-scroll">
+      <div class="sb-msg-row" ng-repeat="m in c.messages track by $index" ng-class="{'is-user': m.role === 'user'}">
+        <div class="sb-msg-avatar" ng-if="m.role === 'ai'">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2">
+            <path d="M9 3h6"/><path d="M10 3v6.5L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/>
+          </svg>
+        </div>
+
+        <div class="sb-msg-bubble" ng-class="{'is-user': m.role === 'user'}">
+          <div class="sb-msg-img-wrap" ng-if="m.imagePreview">
+            <img ng-src="{{m.imagePreview}}" alt="Attached sample" class="sb-msg-img">
+          </div>
+
+          <div class="sb-msg-text" ng-if="m.text">{{m.text}}</div>
+
+          <div class="sb-chat-steps" ng-if="m.steps && m.steps.length > 0">
+            <div class="sb-chat-steps-hdr">Recommended Test Steps</div>
+            <div class="sb-chat-step" ng-repeat="st in m.steps track by $index">
+              <span class="sb-cstep-num">{{$index + 1}}</span>
+              <span>{{st}}</span>
+            </div>
+          </div>
+
+          <div class="sb-chat-outcomes" ng-if="m.pureSign || m.adulteratedSign">
+            <div class="sb-co-ok" ng-if="m.pureSign">
+              <strong>PURE:</strong> {{m.pureSign}}
+            </div>
+            <div class="sb-co-bad" ng-if="m.adulteratedSign">
+              <strong>ADULTERATED:</strong> {{m.adulteratedSign}}
+            </div>
+          </div>
+
+          <div class="sb-followup-row" ng-if="m.suggestions && m.suggestions.length > 0 && $last && !c.sending">
+            <button type="button"
+                    class="sb-followup-chip"
+                    ng-repeat="sug in m.suggestions track by $index"
+                    ng-click="c.sendQuickPrompt(sug)">
+              {{sug}}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-msg-row" ng-if="c.sending">
+        <div class="sb-msg-avatar">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2">
+            <path d="M9 3h6"/><path d="M10 3v6.5L4.5 18a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"/>
+          </svg>
+        </div>
+        <div class="sb-msg-bubble sb-thinking-bubble">
+          <div class="sb-typing-dots">
+            <span></span><span></span><span></span>
+          </div>
+          <span class="sb-thinking-lbl">{{c.thinkingText || 'Consulting FSSAI DART testing methods...'}}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Attached Photo Preview Bar Above Input -->
+    <div class="sb-attach-bar" ng-if="c.pendingImage">
+      <div class="sb-attach-card">
+        <img ng-src="{{c.pendingImage.dataUrl}}" alt="Sample preview" class="sb-attach-thumb">
+        <div class="sb-attach-meta">
+          <span class="sb-attach-name">{{c.pendingImage.name || 'Sample Photo Ready'}}</span>
+          <span class="sb-attach-hint">Will be analyzed by Vision AI when you click Send</span>
+        </div>
+        <button type="button" class="sb-attach-remove" ng-click="c.clearAttachment()" title="Remove photo">×</button>
+      </div>
+    </div>
+
+    <!-- Chat Input Box with Camera & Image Upload Buttons -->
+    <div class="sb-chat-composer">
+      <button type="button" class="sb-media-btn" ng-click="c.openCamera()" title="Take photo with camera" ng-disabled="c.sending">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
+
+      <button type="button" class="sb-media-btn" ng-click="c.triggerUpload()" title="Upload sample image" ng-disabled="c.sending">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <rect x="3" y="3" width="18" height="18" rx="3"/>
+          <circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+      </button>
+
+      <input id="sb-advisor-file-input"
+             type="file"
+             accept="image/*"
+             class="sb-hidden-file"
+             onchange="angular.element(this).scope().c.onFileSelected(this)">
+
+      <input id="sb-advisor-cam-fallback"
+             type="file"
+             accept="image/*"
+             capture="environment"
+             class="sb-hidden-file"
+             onchange="angular.element(this).scope().c.onFileSelected(this)">
+
+      <input type="text"
+             class="sb-chat-input"
+             ng-model="c.chatInput"
+             placeholder="{{c.pendingImage ? 'Add a note about this photo (optional) and click Send...' : 'Ask about testing food purity or attach a photo...'}}"
+             ng-keypress="$event.keyCode === 13 && c.sendMessage()">
+
+      <button type="button" class="sb-send-btn" ng-click="c.sendMessage()" ng-disabled="c.sending || (!c.chatInput && !c.pendingImage)">
+        <span>Send</span>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>

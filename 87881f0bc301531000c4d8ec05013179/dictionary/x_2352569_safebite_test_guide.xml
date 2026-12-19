@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="27d06d76c093499eae76d1980c7371bf" label="Food Testing Guide" name="x_2352569_safebite_test_guide" type="collection">
+        <element label="Adulterant Name" max_length="150" name="adulterant_name" type="string"/>
+        <element label="Adulterated Result" max_length="500" name="adulterated_result" type="string"/>
+        <element label="Test Steps" max_length="4000" name="test_steps" type="html"/>
+        <element label="Pure Result" max_length="500" name="pure_result" type="string"/>
+        <element display="true" label="Food Item" max_length="100" name="food_item" type="string"/>
+    </element>
+</database>

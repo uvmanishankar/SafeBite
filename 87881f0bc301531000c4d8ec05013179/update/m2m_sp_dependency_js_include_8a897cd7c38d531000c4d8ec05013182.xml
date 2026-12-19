@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="m2m_sp_dependency_js_include">
+    <m2m_sp_dependency_js_include action="INSERT_OR_UPDATE">
+        <order>100</order>
+        <sp_dependency display_value="Html5Qrcode">c469f4d7c38d531000c4d8ec05013114</sp_dependency>
+        <sp_js_include display_value="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js">5b69b8d7c38d531000c4d8ec0501316d</sp_js_include>
+        <sys_class_name>m2m_sp_dependency_js_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 08:57:51</sys_created_on>
+        <sys_id>8a897cd7c38d531000c4d8ec05013182</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>Html5Qrcode.https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>m2m_sp_dependency_js_include_8a897cd7c38d531000c4d8ec05013182</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 08:57:51</sys_updated_on>
+    </m2m_sp_dependency_js_include>
+</record_update>

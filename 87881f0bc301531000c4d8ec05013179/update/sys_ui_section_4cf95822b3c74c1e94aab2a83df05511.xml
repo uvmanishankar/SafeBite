@@ -1,0 +1,281 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_ui_section caption="Trust Engine &amp; Inspection" section_id="4cf95822b3c74c1e94aab2a83df05511" sys_domain="global" table="x_2352569_safebite_complaint" version="3" view="">
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.begin_split</element>
+            <position>0</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>911729ed74c74115b0710c77fee44c01</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type>.begin_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>verification_stage</element>
+            <position>1</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>24ff2be27d934909bdf5d508de9e6221</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>trust_risk_score</element>
+            <position>2</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>d8228ec59c484abebf17ca0e08180449</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>trust_risk_level</element>
+            <position>3</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>4220aa5175c344a6bb15df7d3123f9ed</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>inspection_outcome</element>
+            <position>4</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>057c864ca6a548f6adee193336fba851</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>mobile_verified</element>
+            <position>5</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>dcb3a9cb282e4395955e064643f7abd1</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>otp_challenge</element>
+            <position>6</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>4907e11b807346c49e5eb5ed16aad16b</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>email_verified</element>
+            <position>7</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>90accd2cfff94c25a7f7e154eaabb2dd</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.split</element>
+            <position>8</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>009a47ba44a9433a9daa0b788b915b67</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type>.split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>capture_source</element>
+            <position>9</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>a9b6ed59d93f47e09f061f407a899375</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>device_fingerprint</element>
+            <position>10</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>ceefeb4420414938b412ebaaa76f013e</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>image_dhash</element>
+            <position>11</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>6b4254c04a774ac686803b1b78248ede</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>photo_sha256</element>
+            <position>12</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>9c1a2c08f23841de85ef5fd4988cc583</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.end_split</element>
+            <position>13</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>99422fd16f0c4f0b970aca40adfbe28f</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type>.end_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>coordination_flags</element>
+            <position>14</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>4924ad8b67b448c4a57dbf64a0682e3a</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>inspection_checklist</element>
+            <position>15</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>9f604dd9dc6b410bb21e0675160d05e1</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>official_inspection_photo</element>
+            <position>16</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>23931718e32f4ce6ad48ef23daceff4a</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>communication_log_archive</element>
+            <position>17</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 04:06:22</sys_created_on>
+            <sys_id>4918b639c46d4c4d9175debabcfa6868</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Trust Engine &amp; Inspection" display_value="Trust Engine &amp; Inspection" name="x_2352569_safebite_complaint" sys_domain="global" view="Default view">4cf95822b3c74c1e94aab2a83df05511</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 04:06:22</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_section action="INSERT_OR_UPDATE">
+            <caption>Trust Engine &amp; Inspection</caption>
+            <header>false</header>
+            <name>x_2352569_safebite_complaint</name>
+            <roles/>
+            <sys_class_name>sys_ui_section</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 03:04:19</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_id>4cf95822b3c74c1e94aab2a83df05511</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>x_2352569_safebite_complaint</sys_name>
+            <sys_overrides/>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_ui_section_4cf95822b3c74c1e94aab2a83df05511</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 03:04:19</sys_updated_on>
+            <sys_user/>
+            <title>false</title>
+            <view display_value="Default view" name="NULL">Default view</view>
+            <view_name/>
+        </sys_ui_section>
+    </sys_ui_section>
+</record_update>

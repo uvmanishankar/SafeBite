@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_theme">
+    <sp_theme action="INSERT_OR_UPDATE">
+        <css_variables>$font-family-sans-serif: 'Lato', 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;&#13;
+$brand-primary: #14532D;&#13;
+$brand-success: #16A34A;&#13;
+$brand-warning: #D97706;&#13;
+$brand-danger:  #DC2626;&#13;
+$body-bg:       #F4F6F5;&#13;
+$panel-bg:      #FFFFFF;&#13;
+$text-color:    #111827;&#13;
+$navbar-inverse-bg: #14532D;&#13;
+$navbar-inverse-link-color: #E2F1E8;&#13;
+$navbar-inverse-link-active-color: #FFFFFF;&#13;
+.navbar-brand {&#13;
+  padding: 6px 15px;&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+}&#13;
+&#13;
+.navbar-brand img {&#13;
+  height: 38px;&#13;
+  width: 38px;&#13;
+  max-height: 38px;&#13;
+  object-fit: cover;&#13;
+  border-radius: 6px;&#13;
+  border: 1px solid rgba(255, 255, 255, 0.25);&#13;
+}</css_variables>
+        <footer/>
+        <footer_fixed>true</footer_fixed>
+        <header display_value="SafeBite Header">84fdee5fc3c9931000c4d8ec05013122</header>
+        <icon/>
+        <logo>34413853c34d531000c4d8ec0501318e</logo>
+        <logo_alt_text/>
+        <matching_now_experience_theme/>
+        <name>SafeBite Theme</name>
+        <navbar_fixed>true</navbar_fixed>
+        <sys_class_name>sp_theme</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 08:21:14</sys_created_on>
+        <sys_id>938bac9bc30d531000c4d8ec0501316d</sys_id>
+        <sys_mod_count>4</sys_mod_count>
+        <sys_name>SafeBite Theme</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_theme_938bac9bc30d531000c4d8ec0501316d</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 17:31:54</sys_updated_on>
+        <turn_off_scss_compilation>false</turn_off_scss_compilation>
+    </sp_theme>
+    <sys_translated_text action="delete_multiple" query="documentkey=938bac9bc30d531000c4d8ec0501316d"/>
+</record_update>
