@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_choice action="INSERT_OR_UPDATE" field="complaint_category" table="x_2352569_safebite_fssai_cmplt" version="3">
+        <sys_choice_set action="INSERT_OR_UPDATE">
+            <element>complaint_category</element>
+            <name>x_2352569_safebite_fssai_cmplt</name>
+            <sys_class_name>sys_choice_set</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-14 01:59:08</sys_created_on>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>complaint_category</sys_name>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_choice_x_2352569_safebite_fssai_cmplt_complaint_category</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-14 01:59:08</sys_updated_on>
+        </sys_choice_set>
+        <sys_choice action="INSERT_OR_UPDATE">
+            <dependent_value/>
+            <element>complaint_category</element>
+            <hint/>
+            <inactive>false</inactive>
+            <label>Packaged Food</label>
+            <language>en</language>
+            <name>x_2352569_safebite_fssai_cmplt</name>
+            <sequence>0</sequence>
+            <synonyms/>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:32</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:32</sys_updated_on>
+            <value>packaged_food</value>
+        </sys_choice>
+        <sys_choice action="INSERT_OR_UPDATE">
+            <dependent_value/>
+            <element>complaint_category</element>
+            <hint/>
+            <inactive>false</inactive>
+            <label>Food Premises</label>
+            <language>en</language>
+            <name>x_2352569_safebite_fssai_cmplt</name>
+            <sequence>1</sequence>
+            <synonyms/>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:32</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:32</sys_updated_on>
+            <value>food_premises</value>
+        </sys_choice>
+        <sys_choice action="INSERT_OR_UPDATE">
+            <dependent_value/>
+            <element>complaint_category</element>
+            <hint/>
+            <inactive>false</inactive>
+            <label>Online Aggregator</label>
+            <language>en</language>
+            <name>x_2352569_safebite_fssai_cmplt</name>
+            <sequence>2</sequence>
+            <synonyms/>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:32</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:32</sys_updated_on>
+            <value>online_aggregator</value>
+        </sys_choice>
+    </sys_choice>
+</record_update>

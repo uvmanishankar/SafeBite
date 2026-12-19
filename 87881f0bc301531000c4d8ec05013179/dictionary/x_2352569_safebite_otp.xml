@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="0708be3664284ab2ab9a1548efc6bd76" label="SafeBite OTP Verification" name="x_2352569_safebite_otp" type="collection">
+        <element label="Consumed" max_length="0" name="consumed" type="boolean"/>
+        <element label="Salt" max_length="64" name="salt" type="string"/>
+        <element default="0" label="Attempts" max_length="0" name="attempts" type="integer"/>
+        <element label="Expired" max_length="0" name="expired" type="boolean"/>
+        <element label="Verified" max_length="0" name="verified" type="boolean"/>
+        <element label="Request IP" max_length="64" name="request_ip" type="string"/>
+        <element display="true" label="Phone Number" max_length="20" name="phone_number" type="string"/>
+        <element label="Expires At" max_length="40" name="expires_at" type="glide_date_time"/>
+        <element label="OTP Hash" max_length="128" name="otp_hash" type="string"/>
+        <element label="User" max_length="32" name="user" reference="sys_user" type="reference"/>
+        <index name="index">
+            <element name="user"/>
+        </index>
+    </element>
+</database>

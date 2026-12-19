@@ -51,7 +51,7 @@
         <type>flow</type>
         <updation_source/>
         <version>2</version>
-        <version_record>6b18e4d3c30d531000c4d8ec05013108</version_record>
+        <version_record>f1682017c30d531000c4d8ec050131f9</version_record>
     </sys_hub_flow>
     <sys_translated_text action="delete_multiple" query="documentkey=199c545fc309531000c4d8ec050131e6"/>
     <sys_variable_value action="delete_multiple" query="document_key=199c545fc309531000c4d8ec050131e6"/>
@@ -307,7 +307,7 @@
         <sys_created_on>2026-12-14 07:22:45</sys_created_on>
         <sys_id>8dc3ec1bc3c9531000c4d8ec0501319c</sys_id>
         <sys_mod_count>0</sys_mod_count>
-        <sys_name/>
+        <sys_name>Record</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
@@ -330,7 +330,7 @@
         <sys_created_on>2026-12-14 07:22:45</sys_created_on>
         <sys_id>c9c3ec1bc3c9531000c4d8ec050131db</sys_id>
         <sys_mod_count>0</sys_mod_count>
-        <sys_name/>
+        <sys_name>Table Name</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>

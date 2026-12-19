@@ -6,7 +6,7 @@
         <is_private>false</is_private>
         <name>glide.service_portal.resize_text.safebite.enable_rem_conversion</name>
         <read_roles/>
-        <suffix/>
+        <suffix>glide.service_portal.resize_text.safebite.enable_rem_conversion</suffix>
         <sys_class_name>sys_properties</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-14 08:47:53</sys_created_on>

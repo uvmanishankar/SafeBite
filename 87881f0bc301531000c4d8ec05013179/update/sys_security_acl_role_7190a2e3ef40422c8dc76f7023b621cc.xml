@@ -13,6 +13,6 @@
         <sys_update_name>sys_security_acl_role_7190a2e3ef40422c8dc76f7023b621cc</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
         <sys_updated_on>2026-12-17 04:06:20</sys_updated_on>
-        <sys_user_role display_value="">7ffb9e13395e49cabd3be49f794f97a8</sys_user_role>
+        <sys_user_role display_value="x_2352569_safebite.official" name="x_2352569_safebite.official">7ffb9e13395e49cabd3be49f794f97a8</sys_user_role>
     </sys_security_acl_role>
 </record_update>

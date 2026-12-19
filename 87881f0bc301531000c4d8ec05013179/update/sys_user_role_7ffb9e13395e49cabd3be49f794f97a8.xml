@@ -4,7 +4,7 @@
         <can_delegate>true</can_delegate>
         <description>SafeBite Food Safety Officer - can view and inspect complaints and manage problem clusters in their jurisdiction</description>
         <elevated_privilege>false</elevated_privilege>
-        <federated_id/>
+        <federated_id>9tbs8H92YO7ootrwtlbB00XAmaUSSe8VB4jOoz4x8ig=</federated_id>
         <grantable>true</grantable>
         <includes_roles/>
         <name>x_2352569_safebite.official</name>

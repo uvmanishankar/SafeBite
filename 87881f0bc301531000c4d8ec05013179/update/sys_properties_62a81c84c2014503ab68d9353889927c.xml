@@ -20,7 +20,8 @@
         <sys_updated_by>admin</sys_updated_by>
         <sys_updated_on>2026-12-17 07:41:33</sys_updated_on>
         <type>password2</type>
-        <value>~8q#C3PKeyAYbXdl8y3L3UgMmr4ofVLONXxggYq5ieI7SJEq3N5J4/tlaxkMyCq8Q5GO0mkoRL+1u4nn1fnVOZciRdVP3vtzNjutWLc6+hfd8pZO3JYyWxcEb1eNTxCDWAUvxk7ds49DuMWCFKbLDNzM4g==</value>
+        <value>{{gpaes}}Z8/C+QkTsl2+I684HHGflWvwkIxBdVg1LARl8cUe3qNwF8ZGnA3l7wNYDfYswUgDh0Mt5rhm/0LJ&#13;
+oM7oD09wVA==</value>
         <write_roles>x_2352569_safebite.admin</write_roles>
     </sys_properties>
     <sys_translated_text action="delete_multiple" query="documentkey=62a81c84c2014503ab68d9353889927c"/>

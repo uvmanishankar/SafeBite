@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_module">
+    <sys_module action="INSERT_OR_UPDATE">
+        <content><![CDATA[{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "tools": {
+      "components": [
+        {
+          "type": "library",
+          "name": "sdk-build-plugins",
+          "group": "@servicenow",
+          "version": "4.15.0",
+          "author": "ServiceNow"
+        }
+      ]
+    },
+    "component": {
+      "type": "application",
+      "name": "x-2352569-safe-bite",
+      "version": "1.0.0",
+      "bom-ref": "pkg:servicenow/x-2352569-safe-bite@1.0.0?sys_scope_id=87881f0bc301531000c4d8ec05013179",
+      "description": "AI-powered food ingredient analyzer, adulteration testing guide, safety alerts, and FSSAI complaint hotspot tracker.",
+      "licenses": [
+        {
+          "license": {
+            "name": "UNLICENSED"
+          }
+        }
+      ],
+      "purl": "pkg:servicenow/x-2352569-safe-bite@1.0.0?sys_scope_id=87881f0bc301531000c4d8ec05013179"
+    }
+  },
+  "components": [],
+  "dependencies": [
+    {
+      "ref": "pkg:servicenow/x-2352569-safe-bite@1.0.0?sys_scope_id=87881f0bc301531000c4d8ec05013179"
+    }
+  ]
+}]]></content>
+        <external_source>false</external_source>
+        <path>x_2352569_safebite/x-2352569-safe-bite/1.0.0/bom.json</path>
+        <sys_class_name>sys_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-17 09:44:54</sys_created_on>
+        <sys_id>b57e6a23cfe94e02b614d5455bd8f8db</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_2352569_safebite/x-2352569-safe-bite/1.0.0/bom.json</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_module_b57e6a23cfe94e02b614d5455bd8f8db</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-17 09:44:54</sys_updated_on>
+    </sys_module>
+</record_update>

@@ -10,16 +10,51 @@
     c.revealStage = 0;
     c.isStreaming = false;
     c.streamedSummary = '';
+    c.labelCameraOpen = false;
+    c.barcodeCameraOpen = false;
+    c.barcodeStatus = '';
 
     var stepTimer = null;
     var streamTimer = null;
+    var labelStream = null;
+    var barcodeStream = null;
+    var barcodeLoop = null;
 
     function stopTimers() {
         if (stepTimer) { $interval.cancel(stepTimer); stepTimer = null; }
         if (streamTimer) { $interval.cancel(streamTimer); streamTimer = null; }
     }
 
-    $scope.$on('$destroy', stopTimers);
+    c.closeLabelCamera = function() {
+        if (labelStream) {
+            labelStream.getTracks().forEach(function(t) { t.stop(); });
+            labelStream = null;
+        }
+        c.labelCameraOpen = false;
+    };
+
+    c.stopBarcodeScanner = function() {
+        if (barcodeLoop) {
+            clearInterval(barcodeLoop);
+            barcodeLoop = null;
+        }
+        if (barcodeStream) {
+            barcodeStream.getTracks().forEach(function(t) { t.stop(); });
+            barcodeStream = null;
+        }
+        c.barcodeCameraOpen = false;
+        c.barcodeStatus = '';
+        if (c.scanner) {
+            c.scanner.stop().catch(function() {});
+            c.scanner = null;
+        }
+    };
+
+    $scope.$on('$destroy', function() {
+        stopTimers();
+        c.closeLabelCamera();
+        c.stopBarcodeScanner();
+    });
 
     c.triggerFile = function(inputId) {
         var el = document.getElementById(inputId);
@@ -111,29 +146,88 @@
         c.analysis = null;
     };
 
+    function startFastBarcodeScanner() {
+        c.stopBarcodeScanner();
+
+        // 1. Native hardware BarcodeDetector (fastest, <1s on Chrome/Edge/Android)
+        if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            c.barcodeCameraOpen = true;
+            c.barcodeStatus = 'Starting fast scanner...';
+            navigator.mediaDevices.getUserMedia({
+                video: { facingMode: 'environment', width: { ideal: 640 }, height: { ideal: 480 } },
+                audio: false
+            }).then(function(stream) {
+                $scope.$applyAsync(function() {
+                    barcodeStream = stream;
+                    $timeout(function() {
+                        var v = document.getElementById('sb-barcode-video');
+                        if (!v) return;
+                        v.srcObject = stream;
+                        v.play();
+                        var detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+                        c.barcodeStatus = 'Hold barcode steady in front of camera...';
+                        barcodeLoop = setInterval(function() {
+                            if (!v || v.readyState < 2) return;
+                            detector.detect(v).then(function(codes) {
+                                if (codes && codes.length > 0 && codes[0].rawValue) {
+                                    var decoded = String(codes[0].rawValue).trim();
+                                    $scope.$applyAsync(function() {
+                                        c.stopBarcodeScanner();
+                                        c.manualBarcode = decoded;
+                                        c.lookupBarcode(decoded);
+                                    });
+                                }
+                            }).catch(function() {});
+                        }, 120);
+                    }, 60);
+                });
+            }).catch(function() {
+                $scope.$applyAsync(function() {
+                    c.barcodeCameraOpen = false;
+                    c.error = 'Camera access denied. Allow Camera permission in your browser URL bar.';
+                });
+            });
+            return;
+        }
+
+        // 2. Optimized Html5Qrcode fallback (20 fps, EAN/UPC formats only)
+        $timeout(function() {
+            if (typeof Html5Qrcode === 'undefined') return;
+            var cfg = {
+                fps: 20,
+                qrbox: { width: 260, height: 120 },
+                experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+            };
+            if (typeof Html5QrcodeSupportedFormats !== 'undefined') {
+                cfg.formatsToSupport = [
+                    Html5QrcodeSupportedFormats.EAN_13,
+                    Html5QrcodeSupportedFormats.EAN_8,
+                    Html5QrcodeSupportedFormats.UPC_A,
+                    Html5QrcodeSupportedFormats.UPC_E
+                ];
+            }
+            c.scanner = new Html5Qrcode('safebite-barcode-reader');
+            c.scanner.start(
+                { facingMode: 'environment' },
+                cfg,
+                function(decodedText) {
+                    c.stopBarcodeScanner();
+                    $scope.$apply(function() {
+                        c.manualBarcode = decodedText;
+                        c.lookupBarcode(decodedText);
+                    });
+                }
+            ).catch(function() {});
+        }, 150);
+    }
+
     c.setMode = function(m) {
         c.mode = m;
         c.error = '';
-        if (c.scanner) {
-            c.scanner.stop().catch(function() {});
-            c.scanner = null;
-        }
+        c.closeLabelCamera();
+        c.stopBarcodeScanner();
         if (m === 'barcode') {
-            $timeout(function() {
-                if (typeof Html5Qrcode === 'undefined') return;
-                c.scanner = new Html5Qrcode('safebite-barcode-reader');
-                c.scanner.start(
-                    { facingMode: 'environment' },
-                    { fps: 10, qrbox: { width: 250, height: 150 } },
-                    function(decodedText) {
-                        c.scanner.stop().catch(function() {});
-                        $scope.$apply(function() {
-                            c.manualBarcode = decodedText;
-                            c.lookupBarcode(decodedText);
-                        });
-                    }
-                ).catch(function() {});
-            }, 200);
+            startFastBarcodeScanner();
         }
     };
 
@@ -188,6 +282,7 @@
 
     c.lookupBarcode = function(code) {
         if (!code) return;
+        c.stopBarcodeScanner();
         c.selectedProductName = 'Barcode ' + code;
         c.selectedBrand = '';
         c.selectedProductImage = '';
@@ -250,6 +345,85 @@
         });
     };
 
+    function sendLabelForAnalysis(base64, mimeType) {
+        c.error = '';
+        c.products = [];
+        c.selectedProductName = 'Scanned Food Label';
+        c.selectedBrand = '';
+        c.selectedProductImage = '';
+        c.selectedNutriScore = 'N/A';
+        c.selectedIngredientsList = [];
+        startAiThinking();
+
+        c.server.get({
+            action: 'analyze_image',
+            base64: base64,
+            mimeType: mimeType || 'image/jpeg'
+        }).then(function(res) {
+            var r = (res && res.data && res.data.result) || {};
+            if (r.error) {
+                stopTimers();
+                c.analyzing = false;
+                c.error = r.error;
+                return;
+            }
+            c.selectedProductName = r.product_name || 'Scanned Food Label';
+            c.selectedNutriScore = (r.nutri_score || 'N/A').toUpperCase();
+            c.selectedIngredientsList = sanitizeIngredients(r.ingredients_list, r.ingredients_text);
+            r.nutri_score_explained = r.nutri_score_explained || ('Extracted ingredients: ' + (r.ingredients_text || 'See label'));
+            renderStreamedReport(r);
+        }, function(err) {
+            stopTimers();
+            c.analyzing = false;
+            c.error = 'Label scan error (' + (err.status || 'Error') + ').';
+        });
+    }
+
+    c.openLabelCamera = function() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            c.error = 'Live camera API is unavailable in this browser.';
+            return;
+        }
+        c.labelCameraOpen = true;
+        c.error = '';
+        navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+        }).then(function(stream) {
+            $scope.$applyAsync(function() {
+                labelStream = stream;
+                $timeout(function() {
+                    var v = document.getElementById('sb-label-video');
+                    if (v) { v.srcObject = stream; v.play(); }
+                }, 50);
+            });
+        }).catch(function() {
+            $scope.$applyAsync(function() {
+                c.labelCameraOpen = false;
+                c.error = 'Camera access denied. Allow Camera permission in your browser URL bar.';
+            });
+        });
+    };
+
+    c.snapLabelPhoto = function() {
+        var v = document.getElementById('sb-label-video');
+        if (!v || !v.videoWidth) return;
+        var canvas = document.createElement('canvas');
+        var maxDim = 1024;
+        var w = v.videoWidth, h = v.videoHeight;
+        if (w > maxDim || h > maxDim) {
+            if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+            else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(v, 0, 0, w, h);
+        var dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        var base64 = dataUrl.split(',')[1];
+        c.closeLabelCamera();
+        sendLabelForAnalysis(base64, 'image/jpeg');
+    };
+
     c.uploadLabel = function(input) {
         if (!input.files || !input.files[0]) return;
         var file = input.files[0];
@@ -257,37 +431,7 @@
         reader.onload = function(e) {
             var base64 = e.target.result.split(',')[1];
             $scope.$apply(function() {
-                c.error = '';
-                c.products = [];
-                c.selectedProductName = 'Scanned Food Label';
-                c.selectedBrand = '';
-                c.selectedProductImage = '';
-                c.selectedNutriScore = 'N/A';
-                c.selectedIngredientsList = [];
-                startAiThinking();
-
-                c.server.get({
-                    action: 'analyze_image',
-                    base64: base64,
-                    mimeType: file.type
-                }).then(function(res) {
-                    var r = (res && res.data && res.data.result) || {};
-                    if (r.error) {
-                        stopTimers();
-                        c.analyzing = false;
-                        c.error = r.error;
-                        return;
-                    }
-                    c.selectedProductName = r.product_name || 'Scanned Food Label';
-                    c.selectedNutriScore = (r.nutri_score || 'N/A').toUpperCase();
-                    c.selectedIngredientsList = sanitizeIngredients(r.ingredients_list, r.ingredients_text);
-                    r.nutri_score_explained = r.nutri_score_explained || ('Extracted ingredients: ' + (r.ingredients_text || 'See label'));
-                    renderStreamedReport(r);
-                }, function(err) {
-                    stopTimers();
-                    c.analyzing = false;
-                    c.error = 'Label scan error (' + (err.status || 'Error') + ').';
-                });
+                sendLabelForAnalysis(base64, file.type);
             });
         };
         reader.readAsDataURL(file);
@@ -1303,6 +1447,39 @@
   font-size: 12px;&#13;
   padding: 4px 10px;&#13;
   border-radius: 7px;&#13;
+}&#13;
+.sb-camera-box {&#13;
+  width: 100%;&#13;
+  max-width: 460px;&#13;
+  margin: 16px auto 4px auto;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-radius: 14px;&#13;
+  overflow: hidden;&#13;
+  background: #0F172A;&#13;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);&#13;
+}&#13;
+&#13;
+.sb-camera-video {&#13;
+  width: 100%;&#13;
+  max-height: 300px;&#13;
+  object-fit: cover;&#13;
+  display: block;&#13;
+}&#13;
+&#13;
+.sb-camera-bar {&#13;
+  display: flex;&#13;
+  align-items: center;&#13;
+  justify-content: space-between;&#13;
+  gap: 10px;&#13;
+  padding: 10px 14px;&#13;
+  background: #F8FAFC;&#13;
+  border-top: 1px solid #E2E8F0;&#13;
+}&#13;
+&#13;
+.sb-camera-hint {&#13;
+  font-size: 12px;&#13;
+  font-weight: 600;&#13;
+  color: #334155;&#13;
 }</css>
         <data_table>sp_instance</data_table>
         <demo_data/>
@@ -1370,17 +1547,17 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-14 08:54:03</sys_created_on>
         <sys_id>60983097c38d531000c4d8ec050131c1</sys_id>
-        <sys_mod_count>17</sys_mod_count>
+        <sys_mod_count>19</sys_mod_count>
         <sys_name>SafeBite Food Analyzer</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sp_widget_60983097c38d531000c4d8ec050131c1</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-17 01:01:36</sys_updated_on>
+        <sys_updated_on>2026-12-18 03:30:11</sys_updated_on>
         <template><![CDATA[<div class="sb-page">
   <!-- Centered Header with SafeBite Logo & Title -->
-<div class="sb-hero-split">
+  <div class="sb-hero-split">
     <div class="sb-hero-left">
       <div class="sb-brand-lockup">
         <img ng-if="data.portalLogo" ng-src="{{data.portalLogo}}" alt="{{data.portalTitle}}" class="sb-hero-logo">
@@ -1454,7 +1631,7 @@
     <!-- Mode 1: Barcode -->
     <div ng-if="c.mode === 'barcode'">
       <h2 class="sb-card-heading">Barcode Lookup</h2>
-      <p class="sb-card-desc">Enter any EAN-8, EAN-13, or UPC barcode number.</p>
+      <p class="sb-card-desc">Enter any EAN-8, EAN-13, or UPC barcode number or hold it in front of the camera.</p>
       <div class="sb-input-row">
         <div class="sb-field-wrap">
           <svg class="sb-field-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1474,6 +1651,17 @@
         <button type="button" class="sb-code-pill" ng-click="c.quickBarcode('0021000613922')">0021000613922</button>
         <span>(Oreos)</span>
       </div>
+
+      <!-- Native Fast Barcode Camera -->
+      <div class="sb-camera-box" ng-if="c.barcodeCameraOpen">
+        <video id="sb-barcode-video" autoplay playsinline muted class="sb-camera-video"></video>
+        <div class="sb-camera-bar">
+          <span class="sb-camera-hint">{{c.barcodeStatus || 'Scanning barcode...'}}</span>
+          <button type="button" class="sb-secondary-btn" ng-click="c.stopBarcodeScanner()">Stop</button>
+        </div>
+      </div>
+
+      <!-- Fallback Html5Qrcode Container -->
       <div id="safebite-barcode-reader" class="sb-barcode-box"></div>
     </div>
 
@@ -1507,7 +1695,7 @@
       <h2 class="sb-card-heading">Scan Ingredient Label</h2>
       <p class="sb-card-desc">Upload or capture a clear photo of the back nutrition and ingredients panel.</p>
 
-      <div class="sb-dropzone" ng-click="c.triggerFile('sb-file-upload')">
+      <div class="sb-dropzone" ng-if="!c.labelCameraOpen" ng-click="c.triggerFile('sb-file-upload')">
         <div class="sb-drop-icon">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -1523,15 +1711,23 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <span>Upload Image</span>
           </button>
-          <button type="button" class="sb-secondary-btn" ng-click="c.triggerFile('sb-file-camera')">
+          <button type="button" class="sb-secondary-btn" ng-click="c.openLabelCamera()">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             <span>Take Photo</span>
           </button>
         </div>
       </div>
 
+      <!-- Live In-App Camera Preview -->
+      <div class="sb-camera-box" ng-if="c.labelCameraOpen">
+        <video id="sb-label-video" autoplay playsinline muted class="sb-camera-video"></video>
+        <div class="sb-camera-bar">
+          <button type="button" class="sb-primary-btn" ng-click="c.snapLabelPhoto()">Capture &amp; Analyze</button>
+          <button type="button" class="sb-secondary-btn" ng-click="c.closeLabelCamera()">Cancel</button>
+        </div>
+      </div>
+
       <input id="sb-file-upload" type="file" accept="image/*" class="sb-hidden-input" onchange="angular.element(this).scope().c.uploadLabel(this)">
-      <input id="sb-file-camera" type="file" accept="image/*" capture="environment" class="sb-hidden-input" onchange="angular.element(this).scope().c.uploadLabel(this)">
     </div>
   </div>
 

@@ -1,0 +1,378 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="DELETE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller=function() {
+  /* widget controller */
+  var c = this;
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.sb-topbar {
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.sb-topbar-inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none !important;
+  flex-shrink: 0;
+}
+
+.sb-brand-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid #CBD5E1;
+  background: #F5EFE6;
+  flex-shrink: 0;
+}
+
+.sb-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.08;
+}
+
+.sb-brand-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.02em;
+}
+
+.sb-brand-sub {
+  font-size: 10px;
+  font-weight: 700;
+  color: #059669;
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+
+.sb-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.sb-nav-item {
+  position: relative;
+  color: #475569 !important;
+  text-decoration: none !important;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 21px 2px;
+  transition: color 0.15s ease;
+}
+
+.sb-nav-item:hover {
+  color: #0F172A !important;
+}
+
+.sb-nav-item.is-active {
+  color: #059669 !important;
+  font-weight: 600;
+}
+
+.sb-nav-item.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 2.5px;
+  background: #059669;
+  border-radius: 2px;
+}
+
+@media (max-width: 820px) {
+  .sb-topbar-inner { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
+  .sb-nav-links { gap: 16px; flex-wrap: wrap; }
+  .sb-nav-item { padding: 8px 2px; }
+  .sb-nav-item.is-active::after { bottom: 0; }
+}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>true</has_preview>
+        <id>safebite_header</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>SafeBite Header</name>
+        <option_schema/>
+        <public>false</public>
+        <roles/>
+        <script><![CDATA[(function() {
+  data.pageId = $sp.getParameter('id') || 'safebite_analyzer';
+  var portalGr = new GlideRecord('sp_portal');
+  portalGr.addQuery('url_suffix', 'safebite');
+  portalGr.setLimit(1);
+  portalGr.query();
+  if (portalGr.next()) {
+    var logoVal = portalGr.getDisplayValue('logo') || portalGr.getValue('logo') || '';
+    if (logoVal && logoVal.indexOf('.') === -1 && logoVal.indexOf('/') === -1) {
+      logoVal = logoVal + '.iix';
+    }
+    data.logo = logoVal;
+    data.portalTitle = portalGr.getValue('title') || 'SafeBite';
+  } else {
+    data.logo = '';
+    data.portalTitle = 'SafeBite';
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 09:42:00</sys_created_on>
+        <sys_id>215301dbc3cd531000c4d8ec050131bd</sys_id>
+        <sys_mod_count>3</sys_mod_count>
+        <sys_name>SafeBite Header</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_widget_215301dbc3cd531000c4d8ec050131bd</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 16:46:23</sys_updated_on>
+        <template><![CDATA[<header class="sb-topbar">
+  <div class="sb-topbar-inner">
+    <a href="?id=safebite_analyzer" class="sb-brand">
+      <img ng-if="data.logo" ng-src="{{data.logo}}" alt="{{data.portalTitle}}" class="sb-brand-logo">
+      <div class="sb-brand-text">
+        <span class="sb-brand-name">{{data.portalTitle}}</span>
+        <span class="sb-brand-sub">FOOD SAFETY &amp; AI</span>
+      </div>
+    </a>
+
+    <nav class="sb-nav-links">
+      <a href="?id=safebite_analyzer" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_analyzer'}">
+        Food Analyzer
+      </a>
+      <a href="?id=safebite_testing" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_testing'}">
+        Testing Guide &amp; AI
+      </a>
+      <a href="?id=safebite_alerts" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_alerts'}">
+        Safety Alerts
+      </a>
+      <a href="?id=safebite_complaints" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_complaints'}">
+        Complaints &amp; Hotspots
+      </a>
+    </nav>
+  </div>
+</header>]]></template>
+    </sp_widget>
+    <sys_update_version action="INSERT_OR_UPDATE">
+        <action>DELETE</action>
+        <application display_value="SafeBite">87881f0bc301531000c4d8ec05013179</application>
+        <file_path/>
+        <instance_id>185dc9cbebc51f145a2dfceacad0cd0b</instance_id>
+        <instance_name>dev520161</instance_name>
+        <merge_base/>
+        <name>sp_widget_215301dbc3cd531000c4d8ec050131bd</name>
+        <payload>&lt;?xml version="1.0" encoding="UTF-8"?&gt;&lt;record_update table="sp_widget"&gt;&lt;sp_widget action="INSERT_OR_UPDATE"&gt;&lt;category&gt;custom&lt;/category&gt;&lt;client_script&gt;&lt;![CDATA[api.controller=function() {
+  /* widget controller */
+  var c = this;
+};]]&gt;&lt;/client_script&gt;&lt;controller_as&gt;c&lt;/controller_as&gt;&lt;css&gt;.sb-topbar {
+  background: #FFFFFF;
+  border-bottom: 1px solid #E2E8F0;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.sb-topbar-inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 0 24px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.sb-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none !important;
+  flex-shrink: 0;
+}
+
+.sb-brand-logo {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid #CBD5E1;
+  background: #F5EFE6;
+  flex-shrink: 0;
+}
+
+.sb-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.08;
+}
+
+.sb-brand-name {
+  font-size: 17px;
+  font-weight: 800;
+  color: #0F172A;
+  letter-spacing: -0.02em;
+}
+
+.sb-brand-sub {
+  font-size: 10px;
+  font-weight: 700;
+  color: #059669;
+  letter-spacing: 0.06em;
+  margin-top: 2px;
+}
+
+.sb-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.sb-nav-item {
+  position: relative;
+  color: #475569 !important;
+  text-decoration: none !important;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 21px 2px;
+  transition: color 0.15s ease;
+}
+
+.sb-nav-item:hover {
+  color: #0F172A !important;
+}
+
+.sb-nav-item.is-active {
+  color: #059669 !important;
+  font-weight: 600;
+}
+
+.sb-nav-item.is-active::after {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 24px;
+  height: 2.5px;
+  background: #059669;
+  border-radius: 2px;
+}
+
+@media (max-width: 820px) {
+  .sb-topbar-inner { height: auto; padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
+  .sb-nav-links { gap: 16px; flex-wrap: wrap; }
+  .sb-nav-item { padding: 8px 2px; }
+  .sb-nav-item.is-active::after { bottom: 0; }
+}&lt;/css&gt;&lt;data_table&gt;sp_instance&lt;/data_table&gt;&lt;demo_data/&gt;&lt;description/&gt;&lt;docs/&gt;&lt;field_list/&gt;&lt;has_preview&gt;true&lt;/has_preview&gt;&lt;id&gt;safebite_header&lt;/id&gt;&lt;internal&gt;false&lt;/internal&gt;&lt;link&gt;&lt;![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]&gt;&lt;/link&gt;&lt;name&gt;SafeBite Header&lt;/name&gt;&lt;option_schema/&gt;&lt;public&gt;false&lt;/public&gt;&lt;roles/&gt;&lt;script&gt;&lt;![CDATA[(function() {
+  data.pageId = $sp.getParameter('id') || 'safebite_analyzer';
+  var portalGr = new GlideRecord('sp_portal');
+  portalGr.addQuery('url_suffix', 'safebite');
+  portalGr.setLimit(1);
+  portalGr.query();
+  if (portalGr.next()) {
+    var logoVal = portalGr.getDisplayValue('logo') || portalGr.getValue('logo') || '';
+    if (logoVal &amp;&amp; logoVal.indexOf('.') === -1 &amp;&amp; logoVal.indexOf('/') === -1) {
+      logoVal = logoVal + '.iix';
+    }
+    data.logo = logoVal;
+    data.portalTitle = portalGr.getValue('title') || 'SafeBite';
+  } else {
+    data.logo = '';
+    data.portalTitle = 'SafeBite';
+  }
+})();]]&gt;&lt;/script&gt;&lt;servicenow&gt;false&lt;/servicenow&gt;&lt;sys_class_name&gt;sp_widget&lt;/sys_class_name&gt;&lt;sys_created_by&gt;admin&lt;/sys_created_by&gt;&lt;sys_created_on&gt;2026-12-14 09:42:00&lt;/sys_created_on&gt;&lt;sys_id&gt;215301dbc3cd531000c4d8ec050131bd&lt;/sys_id&gt;&lt;sys_mod_count&gt;3&lt;/sys_mod_count&gt;&lt;sys_name&gt;SafeBite Header&lt;/sys_name&gt;&lt;sys_package display_value="SafeBite" source="x_2352569_safebite"&gt;87881f0bc301531000c4d8ec05013179&lt;/sys_package&gt;&lt;sys_policy/&gt;&lt;sys_scope display_value="SafeBite"&gt;87881f0bc301531000c4d8ec05013179&lt;/sys_scope&gt;&lt;sys_update_name&gt;sp_widget_215301dbc3cd531000c4d8ec050131bd&lt;/sys_update_name&gt;&lt;sys_updated_by&gt;admin&lt;/sys_updated_by&gt;&lt;sys_updated_on&gt;2026-12-14 16:46:23&lt;/sys_updated_on&gt;&lt;template&gt;&lt;![CDATA[&lt;header class="sb-topbar"&gt;
+  &lt;div class="sb-topbar-inner"&gt;
+    &lt;a href="?id=safebite_analyzer" class="sb-brand"&gt;
+      &lt;img ng-if="data.logo" ng-src="{{data.logo}}" alt="{{data.portalTitle}}" class="sb-brand-logo"&gt;
+      &lt;div class="sb-brand-text"&gt;
+        &lt;span class="sb-brand-name"&gt;{{data.portalTitle}}&lt;/span&gt;
+        &lt;span class="sb-brand-sub"&gt;FOOD SAFETY &amp;amp; AI&lt;/span&gt;
+      &lt;/div&gt;
+    &lt;/a&gt;
+
+    &lt;nav class="sb-nav-links"&gt;
+      &lt;a href="?id=safebite_analyzer" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_analyzer'}"&gt;
+        Food Analyzer
+      &lt;/a&gt;
+      &lt;a href="?id=safebite_testing" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_testing'}"&gt;
+        Testing Guide &amp;amp; AI
+      &lt;/a&gt;
+      &lt;a href="?id=safebite_alerts" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_alerts'}"&gt;
+        Safety Alerts
+      &lt;/a&gt;
+      &lt;a href="?id=safebite_complaints" class="sb-nav-item" ng-class="{'is-active': data.pageId === 'safebite_complaints'}"&gt;
+        Complaints &amp;amp; Hotspots
+      &lt;/a&gt;
+    &lt;/nav&gt;
+  &lt;/div&gt;
+&lt;/header&gt;]]&gt;&lt;/template&gt;&lt;/sp_widget&gt;&lt;/record_update&gt;</payload>
+        <payload_hash>-1935975307</payload_hash>
+        <record_name>SafeBite Header</record_name>
+        <reverted_from/>
+        <source>36b95bcbc301531000c4d8ec05013167</source>
+        <source_table>sys_update_set</source_table>
+        <state>previous</state>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 16:46:23</sys_created_on>
+        <sys_id>a5c4665fc389931000c4d8ec0501319e</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_recorded_at>1a27572bd120000001</sys_recorded_at>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 16:46:23</sys_updated_on>
+        <type>Widget</type>
+        <update_guid>a5c4665fd689931046399477fe6be99d</update_guid>
+        <update_guid_history>a5c4665fd689931046399477fe6be99d:-1935975307,38f3a21bab8993100bf50020f1795306:1420629184,18b585df00cd5310c1a48ffc9bfc79c9:276585472,c1a389db21cd5310a1501242a2f76fc8:889581471</update_guid_history>
+    </sys_update_version>
+    <sys_metadata_delete action="INSERT_OR_UPDATE">
+        <sys_audit_delete display_value="SafeBite Header">e3cdea5fc3c9931000c4d8ec0501319e</sys_audit_delete>
+        <sys_class_name>sys_metadata_delete</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-14 17:25:52</sys_created_on>
+        <sys_db_object display_value="" name="sp_widget">sp_widget</sys_db_object>
+        <sys_id>7addec27a3724a089784ad97fbedaf09</sys_id>
+        <sys_metadata>215301dbc3cd531000c4d8ec050131bd</sys_metadata>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>SafeBite Header</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_parent/>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_scope_delete display_value="">0094d1d2ecb7408094dbe70c5c4cd310</sys_scope_delete>
+        <sys_update_name>sp_widget_215301dbc3cd531000c4d8ec050131bd</sys_update_name>
+        <sys_update_version display_value="sp_widget_215301dbc3cd531000c4d8ec050131bd">a5c4665fc389931000c4d8ec0501319e</sys_update_version>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-14 17:25:52</sys_updated_on>
+    </sys_metadata_delete>
+</record_update>

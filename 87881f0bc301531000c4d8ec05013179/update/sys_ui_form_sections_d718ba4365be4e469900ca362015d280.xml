@@ -3,16 +3,16 @@
         <sys_ui_form_section action="INSERT_OR_UPDATE">
             <position>0</position>
             <sys_created_by>admin</sys_created_by>
-            <sys_created_on>2026-12-15 12:23:59</sys_created_on>
+            <sys_created_on>2026-12-17 15:43:35</sys_created_on>
             <sys_domain>global</sys_domain>
             <sys_domain_path>/</sys_domain_path>
             <sys_id>92f1f7569a5e47889631bdd54ad172b4</sys_id>
             <sys_mod_count>0</sys_mod_count>
             <sys_overrides/>
             <sys_ui_form display_value="x_2352569_safebite_jurisdict" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">d718ba4365be4e469900ca362015d280</sys_ui_form>
-            <sys_ui_section display_value="">189d6e15c209490783270735034d1d6b</sys_ui_section>
+            <sys_ui_section caption="SafeBite Jurisdiction" display_value="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" sys_domain="global" view="Default view">189d6e15c209490783270735034d1d6b</sys_ui_section>
             <sys_updated_by>admin</sys_updated_by>
-            <sys_updated_on>2026-12-15 12:23:59</sys_updated_on>
+            <sys_updated_on>2026-12-17 15:43:35</sys_updated_on>
         </sys_ui_form_section>
         <sys_ui_form action="INSERT_OR_UPDATE">
             <name>x_2352569_safebite_jurisdict</name>

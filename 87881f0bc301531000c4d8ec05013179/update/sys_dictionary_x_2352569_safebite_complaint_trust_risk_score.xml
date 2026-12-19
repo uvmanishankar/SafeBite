@@ -29,7 +29,7 @@
         <function_field>false</function_field>
         <internal_type display_value="Integer">integer</internal_type>
         <mandatory>false</mandatory>
-        <max_length/>
+        <max_length>0</max_length>
         <name>x_2352569_safebite_complaint</name>
         <next_element/>
         <primary>false</primary>
@@ -48,7 +48,6 @@
         <sys_class_name>sys_dictionary</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-17 03:04:08</sys_created_on>
-        <sys_id>a7829a3b294840e9988cad144c1eedff</sys_id>
         <sys_name>Trust Risk Score</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>

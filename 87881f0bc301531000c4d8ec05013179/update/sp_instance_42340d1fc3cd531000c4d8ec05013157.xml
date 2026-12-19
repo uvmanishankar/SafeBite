@@ -33,7 +33,7 @@
         <short_description/>
         <size>md</size>
         <sp_column display_value="1">a9340d1fc3cd531000c4d8ec05013150</sp_column>
-        <sp_widget display_value="SafeBite Header">215301dbc3cd531000c4d8ec050131bd</sp_widget>
+        <sp_widget/>
         <sys_class_name>sp_instance</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-14 09:44:32</sys_created_on>

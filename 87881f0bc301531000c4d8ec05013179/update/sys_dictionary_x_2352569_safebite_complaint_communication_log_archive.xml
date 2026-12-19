@@ -48,7 +48,6 @@
         <sys_class_name>sys_dictionary</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-17 04:06:05</sys_created_on>
-        <sys_id>047406c1b5ca4cbdb63f88b3369e53a3</sys_id>
         <sys_name>Communication Log Archive</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>

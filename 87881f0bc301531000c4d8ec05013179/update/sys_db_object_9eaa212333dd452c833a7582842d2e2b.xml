@@ -16,7 +16,7 @@
         <label>SafeBite Problem</label>
         <live_feed_enabled>false</live_feed_enabled>
         <name>x_2352569_safebite_problem</name>
-        <number_ref display_value="">4945576f820245e282ff80241cf02ed9</number_ref>
+        <number_ref display_value="SBP">4945576f820245e282ff80241cf02ed9</number_ref>
         <provider_class/>
         <read_access>true</read_access>
         <scriptable_table>false</scriptable_table>

@@ -29,7 +29,7 @@
         <function_field>false</function_field>
         <internal_type display_value="Decimal">decimal</internal_type>
         <mandatory>false</mandatory>
-        <max_length/>
+        <max_length>15</max_length>
         <name>x_2352569_safebite_jurisdict</name>
         <next_element/>
         <primary>false</primary>
@@ -48,7 +48,6 @@
         <sys_class_name>sys_dictionary</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-15 12:23:52</sys_created_on>
-        <sys_id>e6e617d79c8c48ec96de4e2b69ec6f12</sys_id>
         <sys_name>Longitude</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>

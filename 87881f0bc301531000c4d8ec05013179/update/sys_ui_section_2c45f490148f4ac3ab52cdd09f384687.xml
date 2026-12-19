@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update>
+    <sys_ui_section caption="Safety Hotspot" section_id="2c45f490148f4ac3ab52cdd09f384687" sys_domain="global" table="x_2352569_safebite_hotspot" version="3" view="">
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.begin_split</element>
+            <position>0</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>70247bcb2c9c4a418577a0155580a5db</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type>.begin_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>city_district</element>
+            <position>1</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>aa49da942dff4d7e90311ce5b63106ec</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>state</element>
+            <position>2</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>9cf55a825a854dc98adf88f9f30c6dc9</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>latitude</element>
+            <position>3</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>927d9d97c157401dbbf3343d7a7b6e3a</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>longitude</element>
+            <position>4</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>9f0ef348b6904b84a098d46e639a3ccb</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.split</element>
+            <position>5</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>d2b22f000ae7462382d97d1e8e4eb480</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type>.split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>incident_count</element>
+            <position>6</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>b9c2f39f57a74eeda9752c74e96ba85c</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>risk_level</element>
+            <position>7</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>5c95d9c151814e24ac8c9d7c9f51a5d8</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>data_source</element>
+            <position>8</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>adae2213ace44f8980e91c5b0430216d</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>.end_split</element>
+            <position>9</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>45fed9d79c1842ea81b017dc49d8b136</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type>.end_split</type>
+        </sys_ui_element>
+        <sys_ui_element action="INSERT_OR_UPDATE">
+            <element>primary_reason</element>
+            <position>10</position>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-17 15:43:36</sys_created_on>
+            <sys_id>7847acf04e1f4911885b253d07917954</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_ui_formatter/>
+            <sys_ui_section caption="Safety Hotspot" display_value="Safety Hotspot" name="x_2352569_safebite_hotspot" sys_domain="global" view="Default view">2c45f490148f4ac3ab52cdd09f384687</sys_ui_section>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-17 15:43:36</sys_updated_on>
+            <sys_user/>
+            <type/>
+        </sys_ui_element>
+        <sys_ui_section action="INSERT_OR_UPDATE">
+            <caption>Safety Hotspot</caption>
+            <header>false</header>
+            <name>x_2352569_safebite_hotspot</name>
+            <roles/>
+            <sys_class_name>sys_ui_section</sys_class_name>
+            <sys_created_by>admin</sys_created_by>
+            <sys_created_on>2026-12-14 01:59:09</sys_created_on>
+            <sys_domain>global</sys_domain>
+            <sys_domain_path>/</sys_domain_path>
+            <sys_id>2c45f490148f4ac3ab52cdd09f384687</sys_id>
+            <sys_mod_count>0</sys_mod_count>
+            <sys_name>x_2352569_safebite_hotspot</sys_name>
+            <sys_overrides/>
+            <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+            <sys_policy/>
+            <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+            <sys_update_name>sys_ui_section_2c45f490148f4ac3ab52cdd09f384687</sys_update_name>
+            <sys_updated_by>admin</sys_updated_by>
+            <sys_updated_on>2026-12-14 01:59:09</sys_updated_on>
+            <sys_user/>
+            <title>false</title>
+            <view display_value="Default view" name="NULL">Default view</view>
+            <view_name/>
+        </sys_ui_section>
+    </sys_ui_section>
+</record_update>
