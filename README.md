@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/safebite-logo.png" alt="SafeBite Logo" width="150" />
+  <img src="safebite-logo.png" alt="SafeBite Logo" width="150" />
 </p>
 
 <h1 align="center">🛡️ SafeBite — AI-Assisted Food Safety & Consumer Protection Portal</h1>
@@ -49,7 +49,7 @@ Every day, consumers buy packaged foods and kitchen staples without truly knowin
 
 ## 🏗️ System Architecture & Tech Stack
 
-![SafeBite System Architecture](docs/system-architecture.png)
+![SafeBite System Architecture](system-architecture.png)
 
 ### ServiceNow Platform (`x_2352569_safebite`)
 * **Frontend:** Service Portal (`/safebite`), custom responsive AngularJS widgets (`Food Analyzer`, `Testing Guide & AI`, `Safety Alerts`, `safebite_complaints`).
