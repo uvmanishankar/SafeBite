@@ -3,6 +3,11 @@
         <category>custom</category>
         <client_script><![CDATA[api.controller = function($scope, $timeout) {
     var c = this;
+    c.aiPhotoStatus = '';
+    c.aiDetectedSubject = '';
+    c.photoRetakeCount = 0;
+    c.validatingPhoto = false;
+    c.photoError = '';
     c.tab = 'raise';
     c.cameraOpen = false;
     c.maxPhotos = 4;
@@ -541,6 +546,7 @@
         consumerEmail: (c.data && c.data.currentUserEmail) || '',
         category: 'Restaurant / Hotel Food',
         productOrVendor: '',
+        fssaiLicense: '',
         shortDescription: '',
         description: '',
         city: '',
@@ -551,6 +557,7 @@
         photoDataUrl: '',
         captureSource: '',
         imageDhash: '',
+        aiImageStatus: '',
         photos: [],
         deviceFingerprint: getDeviceFingerprint()
     };
@@ -731,15 +738,15 @@
                         }
                         if (g.state) c.mapCenter.state = g.state;
                         if (g.pinCode) c.form.pinCode = g.pinCode;
-                        c.geoStatus = '✓ Live GPS verified — City/District and Pin Code auto-filled.';
+                        c.geoStatus = '✓ Live GPS verified — City/District and Pin Code auto-filled & locked.';
                     } else {
-                        c.geoStatus = 'GPS coordinates locked. Please verify City/District and Pin Code below.';
+                        c.geoStatus = 'GPS coordinates locked, but address lookup failed. Click Capture Live GPS to retry.';
                     }
                 });
             }, function() {
                 $scope.$applyAsync(function() {
                     c.locating = false;
-                    c.geoStatus = 'GPS coordinates locked. Please enter City/District and Pin Code below.';
+                    c.geoStatus = 'GPS coordinates locked, but address lookup timed out. Click Capture Live GPS to retry.';
                 });
             });
         }, function(err) {
@@ -768,10 +775,15 @@
             c.form.photoDataUrl = c.form.photos[0].dataUrl;
             c.form.imageDhash = c.form.photos[0].dhash;
             c.form.captureSource = 'live_camera';
+            c.form.aiImageStatus = c.form.photos[0].aiStatus || c.aiPhotoStatus || 'valid';
+            c.aiPhotoStatus = c.form.aiImageStatus;
         } else {
             c.form.photoDataUrl = '';
             c.form.imageDhash = '';
             c.form.captureSource = '';
+            c.form.aiImageStatus = '';
+            c.aiPhotoStatus = '';
+            c.aiDetectedSubject = '';
         }
     }
 
@@ -779,6 +791,14 @@
         if (c.form.photos.length >= c.maxPhotos) return;
         var img = new Image();
         img.onload = function() {
+            if (img.width < 480 || img.height < 480) {
+                $scope.$applyAsync(function() {
+                    c.aiPhotoStatus = 'invalid';
+                    c.photoError = 'Camera resolution too low (min 480×480). Please recapture clearly.';
+                });
+                return;
+            }
+
             var dhash = computeImageDhash(img);
             var canvas = document.createElement('canvas');
             var maxDim = 800;
@@ -789,13 +809,80 @@
             }
             canvas.width = w;
             canvas.height = h;
-            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            // Lighting / covered-lens guardrail
+            var pixels = ctx.getImageData(0, 0, w, h).data;
+            var sum = 0;
+            var samples = 0;
+            for (var i = 0; i < pixels.length; i += 16) {
+                sum += (0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+                samples++;
+            }
+            var avgBrightness = samples > 0 ? (sum / samples) : 128;
+            if (avgBrightness < 25 || avgBrightness > 245) {
+                $scope.$applyAsync(function() {
+                    c.aiPhotoStatus = 'invalid';
+                    c.photoError = 'Photo is too dark or washed out. Please retake in better lighting.';
+                });
+                return;
+            }
+
             var compressed = canvas.toDataURL('image/jpeg', 0.80);
 
             $scope.$applyAsync(function() {
+                c.validatingPhoto = true;
+                c.photoError = '';
+                c.aiDetectedSubject = '';
+            });
+
+            c.server.get({
+                action: 'validate_image',
+                imageBase64: compressed,
+                mimeType: 'image/jpeg',
+                description: c.form.description || ''
+            }).then(function(r) {
+                c.validatingPhoto = false;
+                var v = (r && r.data && r.data.imageValidation) || {};
+                var status = v.status || 'needs_manual_review';
+
+                if (status === 'invalid') {
+                    c.aiPhotoStatus = 'invalid';
+                    c.photoError = v.reason || 'Unrelated photo detected. Capture the food item, packaging, or shopfront.';
+                    return;
+                }
+
+                if (status === 'needs_manual_review' && c.photoRetakeCount < 1) {
+                    c.photoRetakeCount++;
+                    c.aiPhotoStatus = 'needs_manual_review';
+                    c.photoError = (v.reason || 'Image is unclear.') + ' Please retake once, or capture again to submit for manual officer review.';
+                    return;
+                }
+
+                c.photoError = '';
+                c.aiPhotoStatus = status;
+                c.aiDetectedSubject = v.detected_subject || '';
+
+                if (v.extracted_fssai && !c.form.fssaiLicense) {
+                    c.form.fssaiLicense = v.extracted_fssai;
+                }
+
                 c.form.photos.push({
                     dataUrl: compressed,
                     dhash: dhash,
+                    aiStatus: status,
+                    capturedAt: new Date().toISOString()
+                });
+                syncPrimaryPhoto();
+            }, function() {
+                c.validatingPhoto = false;
+                c.photoError = '';
+                c.aiPhotoStatus = 'needs_manual_review';
+                c.form.photos.push({
+                    dataUrl: compressed,
+                    dhash: dhash,
+                    aiStatus: 'needs_manual_review',
                     capturedAt: new Date().toISOString()
                 });
                 syncPrimaryPhoto();
@@ -809,9 +896,10 @@
             c.formError = 'Live camera API is unavailable in this browser.';
             return;
         }
-        if (c.form.photos.length >= c.maxPhotos) return;
+        if (c.form.photos.length >= c.maxPhotos || c.validatingPhoto) return;
         c.cameraOpen = true;
         c.formError = '';
+        c.photoError = '';
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }).then(function(stream) {
             $scope.$applyAsync(function() {
                 activeStream = stream;
@@ -856,12 +944,15 @@
     c.removePhoto = function(idx) {
         if (idx >= 0 && idx < c.form.photos.length) {
             c.form.photos.splice(idx, 1);
+            c.photoError = '';
             syncPrimaryPhoto();
         }
     };
 
     c.clearPhoto = function() {
         c.form.photos = [];
+        c.photoError = '';
+        c.photoRetakeCount = 0;
         syncPrimaryPhoto();
     };
 
@@ -870,13 +961,21 @@
             c.formError = 'Please complete mobile OTP verification first.';
             return;
         }
+        if (c.validatingPhoto) {
+            c.formError = 'Please wait for AI photo validation to finish.';
+            return;
+        }
+        if (c.aiPhotoStatus === 'invalid') {
+            c.formError = 'Please capture a valid food safety photo before submitting.';
+            return;
+        }
         if (!c.form.consumerEmail || c.form.consumerEmail.indexOf('@') === -1) {
             c.formError = 'Please enter a valid Gmail / email address.';
             return;
         }
         var descText = String(c.form.description || '').trim();
         if (!c.form.productOrVendor || !descText || !c.form.city || !c.form.pinCode) {
-            c.formError = 'Please complete establishment details, Detailed Observation, City/District, and Pin Code.';
+            c.formError = 'Please complete establishment details, Detailed Observation, and capture Live GPS.';
             return;
         }
         c.form.shortDescription = descText.length > 100 ? (descText.substring(0, 97) + '...') : descText;
@@ -910,6 +1009,7 @@
         c.createdTicket = null;
         c.clearPhoto();
         c.form.productOrVendor = '';
+        c.form.fssaiLicense = '';
         c.form.shortDescription = '';
         c.form.description = '';
         c.voiceStatus = '';
@@ -1935,6 +2035,15 @@
 
   var engine = new SafeBiteComplaintEngine();
 
+  if (input.action === 'validate_image') {
+    data.imageValidation = engine.validateComplaintImage(
+      input.imageBase64,
+      input.mimeType,
+      input.description
+    );
+    return;
+  }
+
   if (input.action === 'send_otp') {
     if (!gs.tableExists('x_2352569_safebite_otp')) {
       data.otpRes = { ok: false, error: 'Create the x_2352569_safebite_otp table first.' };
@@ -1987,20 +2096,62 @@
       return;
     }
 
+    var aiImgStatus = String(f.aiImageStatus || f.ai_image_status || input.ai_image_status || '').trim();
+    if (aiImgStatus === 'invalid') {
+      data.error = 'Evidence photo failed AI food safety validation. Please capture a clear photo of the food item, packaging, or shopfront.';
+      return;
+    }
+var subLat = safeNum(f.latitude, 0);
+var subLon = safeNum(f.longitude, 0);
+if (subLat === 0 || subLon === 0 || subLat < -90 || subLat > 90 || subLon < -180 || subLon > 180) {
+  data.error = 'Live GPS capture is mandatory. Please click Capture Live GPS before submitting.';
+  return;
+}
+
+// Re-verify city & pin code server-side from GPS so DevTools tampering is ignored
+var verifiedCity = '';
+var verifiedPin = '';
+if (mapboxToken) {
+  try {
+    var rmVerify = new sn_ws.RESTMessageV2();
+    rmVerify.setEndpoint('https://api.mapbox.com/search/geocode/v6/reverse?longitude=' + subLon + '&latitude=' + subLat + '&country=in&access_token=' + encodeURIComponent(mapboxToken));
+    rmVerify.setHttpMethod('GET');
+    rmVerify.setHttpTimeout(4000);
+    var resVerify = rmVerify.execute();
+    if (resVerify.getStatusCode() === 200) {
+      var vBody = JSON.parse(resVerify.getBody()) || {};
+      var vFeats = vBody.features || [];
+      if (vFeats.length > 0 && vFeats[0].properties && vFeats[0].properties.context) {
+        var vCtx = vFeats[0].properties.context;
+        if (vCtx.postcode && vCtx.postcode.name) verifiedPin = String(vCtx.postcode.name).replace(/\D/g, '');
+        if (vCtx.place && vCtx.place.name) verifiedCity = String(vCtx.place.name).trim();
+        else if (vCtx.locality && vCtx.locality.name) verifiedCity = String(vCtx.locality.name).trim();
+        else if (vCtx.district && vCtx.district.name) verifiedCity = String(vCtx.district.name).replace(/\s+district$/i, '').trim();
+      }
+    }
+  } catch (eVerify) {}
+}
     var inc = new GlideRecord('x_2352569_safebite_complaint');
     inc.initialize();
     inc.setValue('category', f.category || 'Restaurant / Hotel Food');
     inc.setValue('product_or_vendor', f.productOrVendor || '');
     inc.setValue('short_description', f.shortDescription || '');
     inc.setValue('description', f.description || '');
-    inc.setValue('city', f.city || '');
-    inc.setValue('pin_code', f.pinCode || '');
-    inc.setValue('latitude', safeNum(f.latitude, 0));
-    inc.setValue('longitude', safeNum(f.longitude, 0));
+   inc.setValue('city', verifiedCity || f.city || '');
+inc.setValue('pin_code', verifiedPin || f.pinCode || '');
+inc.setValue('latitude', subLat);
+inc.setValue('longitude', subLon);
     inc.setValue('capture_source', 'live_camera');
     inc.setValue('device_fingerprint', f.deviceFingerprint || '');
     inc.setValue('image_dhash', f.imageDhash || '');
     inc.setValue('evidence_photo', photoStr);
+    if (aiImgStatus) {
+      inc.setValue('ai_image_status', aiImgStatus);
+    }
+    var fssaiVal = String(f.fssaiLicense || f.fssai_license || '').replace(/\D/g, '').slice(0, 14);
+    if (fssaiVal) {
+      inc.setValue('fssai_license', fssaiVal);
+    }
     inc.setValue('consumer_name', data.currentUserName);
     inc.setValue('consumer_email', emailVal);
     inc.setValue('email_verified', emailVerified);
@@ -2025,7 +2176,6 @@
             var mimeType = 'image/' + match[1].toLowerCase().replace('jpg', 'jpeg');
             var ext = match[1].toLowerCase().replace('jpeg', 'jpg');
             var b64 = match[2];
-            // ~700 KB decoded limit (base64 is ~4/3 of binary size)
             if (b64 && /^[A-Za-z0-9+\/=]+$/.test(b64) && (b64.length * 3 / 4) <= 716800) {
               gsa.writeBase64(savedForAtt, 'evidence_photo_' + (pIdx + 1) + '.' + ext, mimeType, b64);
             }
@@ -2039,7 +2189,9 @@
       data.created = {
         number: saved.getValue('number') || '',
         officialName: saved.getValue('assigned_official_name') || '',
-        consumerEmail: saved.getValue('consumer_email') || ''
+        consumerEmail: saved.getValue('consumer_email') || '',
+        priority: saved.getDisplayValue('priority') || '',
+        slaDue: saved.getDisplayValue('sla_due') || ''
       };
     }
     return;
@@ -2112,14 +2264,14 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-15 11:03:13</sys_created_on>
         <sys_id>0d1edea7c3c5171000c4d8ec05013149</sys_id>
-        <sys_mod_count>20</sys_mod_count>
+        <sys_mod_count>24</sys_mod_count>
         <sys_name>SafeBite Complaints &amp; Hotspots</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sp_widget_0d1edea7c3c5171000c4d8ec05013149</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-17 14:38:51</sys_updated_on>
+        <sys_updated_on>2026-12-20 08:05:01</sys_updated_on>
         <template><![CDATA[<div class="sb-page">
   <!-- Centered Header -->
   <div class="sb-hero-split">
@@ -2140,9 +2292,9 @@
       </div>
 
       <div class="sb-hero-highlights">
-        <span class="sb-hl-chip">✓ Live Photo Verification</span>
+        <span class="sb-hl-chip">✓ AI Photo Verification</span>
+        <span class="sb-hl-chip">✓ Real-Time Priority SLA</span>
         <span class="sb-hl-chip">✓ GPS Hotspot Mapping</span>
-        <span class="sb-hl-chip">✓ Nearby NABL &amp; FSSAI</span>
       </div>
     </div>
 
@@ -2171,7 +2323,7 @@
         <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>
       </svg>
       <div class="sb-seg-title">Raise Complaint</div>
-      <div class="sb-seg-hint">OTP + Live GPS + Camera</div>
+      <div class="sb-seg-hint">OTP + Live GPS + AI Camera</div>
     </button>
 
     <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'track'}" ng-click="c.setTab('track')">
@@ -2215,6 +2367,10 @@
         <span class="sb-ticket-num">{{c.createdTicket.number}}</span>
       </div>
       <h3 class="sb-receipt-title">Forwarded to {{c.createdTicket.officialName}}</h3>
+      <div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 10px;" ng-if="c.createdTicket.priority || c.createdTicket.slaDue">
+        <span class="sb-id-tag" ng-if="c.createdTicket.priority">Priority: <strong>{{c.createdTicket.priority}}</strong></span>
+        <span class="sb-id-tag" ng-if="c.createdTicket.slaDue">Officer Response SLA Due: <strong>{{c.createdTicket.slaDue}}</strong></span>
+      </div>
       <p class="sb-receipt-desc">
         Confirmation and live status updates are sent to <strong>{{c.createdTicket.consumerEmail}}</strong>. Your report is logged as an allegation until verified on-site by the Food Safety Officer.
       </p>
@@ -2316,13 +2472,12 @@
             <option value="Drinking Water & Beverages">Drinking Water &amp; Beverages</option>
           </select>
         </div>
-
-        <div class="sb-form-group sb-span-2">
+<div class="sb-form-group sb-span-2">
           <label class="sb-lbl">Establishment / Product Name *</label>
           <input type="text" class="sb-input" ng-model="c.form.productOrVendor" placeholder="e.g. Hotel Sri Krishna / Loose Paneer">
         </div>
 
-<div class="sb-form-group sb-span-2">
+        <div class="sb-form-group sb-span-2">
           <div class="sb-obs-hdr">
             <label class="sb-lbl">Detailed Observation &amp; Purchase Context *</label>
             <button type="button"
@@ -2337,7 +2492,7 @@
           <textarea class="sb-textarea"
                     rows="4"
                     ng-model="c.form.description"
-                    placeholder="Speak using Voice to Text or type: include issue observed, time of visit, batch details, or home adulteration test observations..."></textarea>
+                    placeholder="Speak using Voice to Text or type: include issue observed (e.g. foul smell, rotten meat, food poisoning), time of visit, batch details, or home adulteration test observations..."></textarea>
           <div class="sb-voice-status" ng-if="c.voiceStatus">{{c.voiceStatus}}</div>
           <div class="sb-field-hint" ng-if="!c.speechSupported">
             Voice-to-text is not supported in this browser. Use Google Chrome or Microsoft Edge for voice input.
@@ -2352,7 +2507,14 @@
             </span>
           </div>
           <div class="sb-gps-row">
-            <input type="text" class="sb-input" ng-model="c.form.coordsDisplay" readonly placeholder="Allow location permission or click Capture Live GPS">
+            <input type="text"
+                   class="sb-input"
+                   ng-model="c.form.coordsDisplay"
+                   readonly
+                   disabled
+                   tabindex="-1"
+                   style="background:#F1F5F9; color:#475569; cursor:not-allowed;"
+                   placeholder="Allow location permission or click Capture Live GPS">
             <button type="button" class="sb-secondary-btn" ng-click="c.detectGps(false)" ng-disabled="c.locating">
               {{c.locating ? 'Requesting Live GPS...' : 'Capture Live GPS'}}
             </button>
@@ -2362,21 +2524,34 @@
         </div>
 
         <div class="sb-form-group">
-          <label class="sb-lbl">City / District *</label>
-          <input type="text" class="sb-input" ng-model="c.form.city" placeholder="Auto-filled from GPS">
+          <label class="sb-lbl">City / District*</label>
+          <input type="text"
+                 class="sb-input"
+                 ng-model="c.form.city"
+                 readonly
+                 disabled
+                 tabindex="-1"
+                 style="background:#F1F5F9; color:#475569; cursor:not-allowed;"
+                 placeholder="Auto-filled from Live GPS">
         </div>
 
         <div class="sb-form-group">
           <label class="sb-lbl">Pin Code *</label>
-          <input type="text" class="sb-input" ng-model="c.form.pinCode" placeholder="Auto-filled from GPS">
+          <input type="text"
+                 class="sb-input"
+                 ng-model="c.form.pinCode"
+                 readonly
+                 disabled
+                 tabindex="-1"
+                 style="background:#F1F5F9; color:#475569; cursor:not-allowed;"
+                 placeholder="Auto-filled from Live GPS">
         </div>
-
         <div class="sb-form-group sb-span-2">
-          <label class="sb-lbl">Photographic Evidence (Live In-App Camera Only) *</label>
-          <p class="sb-field-hint">Only real-time photos captured through the SafeBite camera are accepted. You can add up to {{c.maxPhotos}} photos ({{c.form.photos.length}}/{{c.maxPhotos}} captured).</p>
+          <label class="sb-lbl">Photographic Evidence *</label>
+          <p class="sb-field-hint">Only real-time photos of food, packaging, or shop premises captured through the SafeBite camera are accepted. Unrelated, blurry, or dark frames are blocked automatically ({{c.form.photos.length}}/{{c.maxPhotos}} captured).</p>
 
           <div class="sb-cam-actions" ng-if="!c.cameraOpen">
-            <button type="button" class="sb-secondary-btn" ng-click="c.openCamera()" ng-disabled="c.form.photos.length >= c.maxPhotos">
+            <button type="button" class="sb-secondary-btn" ng-click="c.openCamera()" ng-disabled="c.form.photos.length >= c.maxPhotos || c.validatingPhoto">
               {{c.form.photos.length === 0 ? 'Open Live Camera' : (c.form.photos.length >= c.maxPhotos ? 'Maximum ' + c.maxPhotos + ' Photos Reached' : '+ Add Another Photo')}}
             </button>
             <button type="button" class="sb-link-danger" ng-if="c.form.photos.length > 1" ng-click="c.clearPhoto()">Discard All Photos</button>
@@ -2386,16 +2561,37 @@
             <video id="sb-comp-video" autoplay playsinline muted class="sb-cam-video"></video>
             <div class="sb-cam-bar">
               <button type="button" class="sb-secondary-btn" ng-click="c.closeCamera()">Cancel</button>
-              <button type="button" class="sb-primary-btn" ng-click="c.snapPhoto()">Capture Live Evidence</button>
+              <button type="button" class="sb-primary-btn" ng-click="c.snapPhoto()" ng-disabled="c.validatingPhoto">
+                {{c.validatingPhoto ? 'Checking Photo...' : 'Capture Live Evidence'}}
+              </button>
             </div>
+          </div>
+
+          <!-- AI Photo Validation Feedback -->
+          <div class="sb-gps-note" ng-if="c.validatingPhoto" style="margin-top:8px; color:#0284C7; font-weight:600;">
+            Verifying live evidence photo with AI (checking lighting, clarity &amp; food safety relevance)...
+          </div>
+
+          <div class="sb-error-banner" ng-if="c.photoError" style="margin-top:8px;">
+            {{c.photoError}}
+          </div>
+
+          <div class="sb-gps-note" ng-if="!c.validatingPhoto && !c.photoError && c.aiPhotoStatus === 'valid'" style="margin-top:8px; color:#059669; font-weight:600;">
+            ✓ AI Evidence Verified<span ng-if="c.aiDetectedSubject"> ({{c.aiDetectedSubject}})</span>
+          </div>
+
+          <div class="sb-gps-note" ng-if="!c.validatingPhoto && !c.photoError && c.aiPhotoStatus === 'needs_manual_review'" style="margin-top:8px; color:#D97706; font-weight:600;">
+            ⚠ Photo accepted and flagged for manual officer review.
           </div>
 
           <div class="sb-photo-gallery" ng-if="c.form.photos.length > 0">
             <div class="sb-preview-box" ng-repeat="p in c.form.photos track by $index">
               <img ng-src="{{p.dataUrl}}" alt="Live Evidence Photo {{$index + 1}}" class="sb-preview-img">
               <div class="sb-preview-meta">
-                <strong>✓ Photo {{$index + 1}} — Live Camera Capture Verified</strong>
-                <span ng-if="$index === 0">Primary evidence photo</span>
+                <strong>✓ Photo {{$index + 1}} — Live Camera Capture</strong>
+                <span ng-if="$index === 0 && c.aiPhotoStatus === 'valid'" style="color:#059669;">AI Verified • Primary evidence</span>
+                <span ng-if="$index === 0 && c.aiPhotoStatus === 'needs_manual_review'" style="color:#D97706;">Flagged for Manual Review • Primary evidence</span>
+                <span ng-if="$index === 0 && !c.aiPhotoStatus">Primary evidence photo</span>
                 <button type="button" class="sb-link-danger" ng-click="c.removePhoto($index)">Remove Photo</button>
               </div>
             </div>
@@ -2406,9 +2602,12 @@
       <div class="sb-error-banner" ng-if="c.formError">{{c.formError}}</div>
 
       <div class="sb-submit-row">
-        <button type="button" class="sb-primary-btn" ng-click="c.submitComplaint()" ng-disabled="c.submitting || !c.otpState.verified">
-          {{c.submitting ? 'Running Trust Screening & Routing...' : (c.otpState.verified ? 'Submit Verified Complaint' : 'Verify Mobile OTP to Submit')}}
-        </button>
+        <button type="button"
+        class="sb-primary-btn"
+        ng-click="c.submitComplaint()"
+        ng-disabled="c.submitting || !c.otpState.verified || !c.form.latitude || !c.form.longitude || c.validatingPhoto || c.aiPhotoStatus === 'invalid'">
+  {{c.submitting ? 'Running Trust Screening & Routing...' : (c.validatingPhoto ? 'Validating Photo with AI...' : (c.aiPhotoStatus === 'invalid' ? 'Capture Valid Food Photo to Submit' : ((!c.form.latitude || !c.form.longitude) ? 'Capture Live GPS to Submit' : (c.otpState.verified ? 'Submit Verified Complaint' : 'Verify Mobile OTP to Submit'))))}}
+</button>
       </div>
     </div>
   </div>
@@ -2478,7 +2677,7 @@
         <div class="sb-comm-list">
           <div class="sb-comm-item" ng-repeat="msg in c.trackedIncident.messages track by $index" ng-class="'is-' + msg.role">
             <div class="sb-comm-meta"><strong>{{msg.sender}}</strong> • <span>{{msg.timestamp}}</span></div>
-            <div>{{msg.text}}</div>
+            <div>{{msg.text || msg.message}}</div>
           </div>
         </div>
         <div class="sb-reply-row" ng-if="c.trackedIncident.state !== 'completed' && c.trackedIncident.state !== 'cancelled'">
@@ -2493,7 +2692,6 @@
        TAB 3: DYNAMIC LIVE-LOCATION HOTSPOTS, LABS & FSSAI OFFICE MAP
        ========================================================= -->
   <div ng-if="c.tab === 'hotspots'">
-    <!-- Live Location & Privacy Status Strip -->
     <div class="sb-privacy-banner">
       <div class="sb-loc-bar">
         <div>
@@ -2506,7 +2704,6 @@
       </div>
     </div>
 
-    <!-- Map Card with Search for Food Testing Labs & FSSAI Offices -->
     <div class="sb-main-card sb-section-gap">
       <div class="sb-map-search-box">
         <div class="sb-search-row">
@@ -2544,7 +2741,6 @@
         </div>
       </div>
 
-      <!-- Active Selected Pin Header -->
       <div class="sb-map-hdr" ng-if="c.activePin">
         <div>
           <span class="sb-hs-badge" ng-class="'is-' + c.activePin.badgeType">
@@ -2561,7 +2757,6 @@
         </a>
       </div>
 
-      <!-- Multi-Pin Mapbox Viewport + CSP-Proof Interactive Canvas Radar Map -->
       <div class="sb-map-frame">
         <img ng-if="data.hasMapbox && c.mapboxStaticUrl && !c.mapboxImgFailed"
              ng-src="{{c.mapboxStaticUrl}}"
@@ -2574,19 +2769,16 @@
                 class="sb-radar-canvas"
                 ng-click="c.onCanvasClick($event)"></canvas>
 
-        <!-- Zoom Controls -->
         <div class="sb-zoom-stack">
           <button type="button" class="sb-zoom-btn" ng-click="c.zoomIn()" title="Zoom In">+</button>
           <button type="button" class="sb-zoom-btn" ng-click="c.zoomOut()" title="Zoom Out">−</button>
         </div>
 
-        <!-- Active Pin Overlay Chip -->
         <div class="sb-map-overlay-chip" ng-if="c.activePin">
           <span class="sb-mp-dot" ng-class="'is-' + c.activePin.badgeType"></span>
           <span>{{c.activePin.title}}</span>
         </div>
 
-        <!-- Map Pin Legend -->
         <div class="sb-map-legend">
           <span><i class="sb-lg-dot" style="background:#DC2626;"></i> Hotspot</span>
           <span><i class="sb-lg-dot" style="background:#0284C7;"></i> Lab</span>
@@ -2595,7 +2787,6 @@
         </div>
       </div>
 
-      <!-- Clickable Pin Selector List Below Map -->
       <div class="sb-pin-strip" ng-if="c.filteredPins().length > 0">
         <div class="sb-pin-item"
              ng-repeat="p in c.filteredPins() track by p.uid"
@@ -2616,7 +2807,6 @@
       </div>
     </div>
 
-    <!-- Regional Hotspot Cards -->
     <div class="sb-grid-caption sb-section-gap" ng-if="c.hotspots.length > 0">
       Detected Regional Safety Hotspots (Recent &amp; Past Enforcement + Verified Reports):
     </div>

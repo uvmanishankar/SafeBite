@@ -1,0 +1,284 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2352569_safebite.SafeBiteAdminService</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description/>
+        <mobile_callable>false</mobile_callable>
+        <name>SafeBiteAdminService</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var SafeBiteAdminService = Class.create();
+SafeBiteAdminService.prototype = {
+  initialize: function() {},
+
+  isAuthorizedOfficer: function() {
+    return gs.hasRole('admin') ||
+           gs.hasRole('x_2352569_safebite.admin') ||
+           gs.hasRole('x_2352569_safebite.official');
+  },
+
+  _isGlobalAdmin: function() {
+    return gs.hasRole('admin') || gs.hasRole('x_2352569_safebite.admin');
+  },
+
+  _applyScopeFilter: function(gr) {
+    if (this._isGlobalAdmin()) return;
+    var email = String(gs.getUser().getEmail() || '').trim();
+    if (email) {
+      var qc = gr.addQuery('assigned_official_email', email);
+      qc.addOrCondition('assigned_official_email', '');
+      qc.addOrCondition('assigned_official_email', 'NULL');
+    }
+  },
+
+  getDashboardKPIs: function() {
+    if (!this.isAuthorizedOfficer()) return { ok: false, error: 'Unauthorized' };
+
+    var activeP1 = 0;
+    var slaBreached = 0;
+    var openTotal = 0;
+    var resolvedToday = 0;
+    var ackSumMin = 0;
+    var ackCount = 0;
+    var nowMs = new GlideDateTime().getNumericValue();
+
+    var openGr = new GlideRecord('x_2352569_safebite_complaint');
+    openGr.addQuery('state', 'NOT IN', 'completed,cancelled');
+    this._applyScopeFilter(openGr);
+    openGr.query();
+    while (openGr.next()) {
+      openTotal++;
+      if (String(openGr.getValue('priority')) === '1') activeP1++;
+
+      var isEsc = String(openGr.getValue('escalated')) === 'true' || openGr.getValue('escalated') == 1;
+      var slaVal = openGr.getValue('sla_due');
+      var ackVal = openGr.getValue('acknowledged_at');
+      var isBreached = isEsc;
+      if (!isBreached && slaVal && !ackVal && openGr.getValue('state') !== 'work_in_progress') {
+        var slaDt = new GlideDateTime();
+        slaDt.setValue(slaVal);
+        if (slaDt.getNumericValue() < nowMs) isBreached = true;
+      }
+      if (isBreached) slaBreached++;
+    }
+
+    var resGr = new GlideRecord('x_2352569_safebite_complaint');
+    resGr.addQuery('state', 'completed');
+    resGr.addQuery('sys_updated_on', '>=', gs.hoursAgoStart(24));
+    this._applyScopeFilter(resGr);
+    resGr.query();
+    resolvedToday = resGr.getRowCount();
+
+    var ackGr = new GlideRecord('x_2352569_safebite_complaint');
+    ackGr.addNotNullQuery('acknowledged_at');
+    ackGr.addQuery('sys_created_on', '>=', gs.daysAgoStart(7));
+    this._applyScopeFilter(ackGr);
+    ackGr.query();
+    while (ackGr.next()) {
+      var cDt = new GlideDateTime();
+      cDt.setValue(ackGr.getValue('sys_created_on'));
+      var aDt = new GlideDateTime();
+      aDt.setValue(ackGr.getValue('acknowledged_at'));
+      var diffMin = (aDt.getNumericValue() - cDt.getNumericValue()) / 60000;
+      if (diffMin >= 0) {
+        ackSumMin += diffMin;
+        ackCount++;
+      }
+    }
+
+    var activeClusters = 0;
+    if (gs.tableExists('x_2352569_safebite_problem')) {
+      var prb = new GlideRecord('x_2352569_safebite_problem');
+      prb.addQuery('state', 'NOT IN', 'completed,cancelled');
+      prb.query();
+      activeClusters = prb.getRowCount();
+    }
+
+    return {
+      ok: true,
+      kpis: {
+        activeP1: activeP1,
+        slaBreached: slaBreached,
+        openTotal: openTotal,
+        avgAckMinutes: ackCount > 0 ? Math.round(ackSumMin / ackCount) : 0,
+        activeClusters: activeClusters,
+        resolvedToday: resolvedToday
+      }
+    };
+  },
+
+  getComplaintsGeoJSON: function(filters) {
+    if (!this.isAuthorizedOfficer()) return { ok: false, error: 'Unauthorized' };
+    filters = filters || {};
+
+    var gr = new GlideRecord('x_2352569_safebite_complaint');
+    this._applyScopeFilter(gr);
+
+    var stFilter = String(filters.state || 'open');
+    if (stFilter === 'open') {
+      gr.addQuery('state', 'NOT IN', 'completed,cancelled');
+    } else if (stFilter === 'escalated') {
+      gr.addQuery('state', 'NOT IN', 'completed,cancelled');
+      gr.addQuery('escalated', true);
+    } else if (stFilter !== 'all') {
+      gr.addQuery('state', stFilter);
+    }
+
+    if (filters.priority && filters.priority !== 'all') {
+      gr.addQuery('priority', String(filters.priority));
+    }
+
+    var days = parseInt(filters.days, 10) || 0;
+    if (days > 0) {
+      gr.addQuery('sys_created_on', '>=', gs.daysAgoStart(days));
+    }
+
+    gr.orderByDesc('escalated');
+    gr.orderBy('priority');
+    gr.orderBy('sla_due');
+    gr.orderByDesc('sys_created_on');
+    gr.setLimit(100);
+    gr.query();
+
+    var nowMs = new GlideDateTime().getNumericValue();
+    var features = [];
+    var queue = [];
+
+    while (gr.next()) {
+      var latRaw = parseFloat(gr.getValue('latitude'));
+      var lngRaw = parseFloat(gr.getValue('longitude'));
+      var hasCoords = !isNaN(latRaw) && !isNaN(lngRaw) && !(latRaw === 0 && lngRaw === 0);
+
+      var slaRemainingSec = null;
+      var slaVal = gr.getValue('sla_due');
+      if (slaVal) {
+        var slaDt = new GlideDateTime();
+        slaDt.setValue(slaVal);
+        slaRemainingSec = Math.floor((slaDt.getNumericValue() - nowMs) / 1000);
+      }
+
+      var item = {
+        sys_id: gr.getUniqueValue(),
+        number: gr.getValue('number') || '',
+        priority: String(gr.getValue('priority') || '3'),
+        priority_label: gr.getDisplayValue('priority') || 'Moderate',
+        vendor: gr.getValue('product_or_vendor') || 'Unknown Establishment',
+        short_description: gr.getValue('short_description') || '',
+        description: gr.getValue('description') || '',
+        city: gr.getValue('city') || '',
+        fssai_license: gr.getValue('fssai_license') || '',
+        category: gr.getValue('category') || '',
+        state: gr.getValue('state') || 'new',
+        state_label: gr.getDisplayValue('state') || 'New',
+        escalated: String(gr.getValue('escalated')) === 'true' || gr.getValue('escalated') == 1,
+        escalation_level: parseInt(gr.getValue('escalation_level'), 10) || 1,
+        assigned_official_name: gr.getValue('assigned_official_name') || 'Jurisdiction FSO',
+        acknowledged_at: gr.getDisplayValue('acknowledged_at') || '',
+        sla_due: gr.getDisplayValue('sla_due') || '',
+        sla_remaining_sec: slaRemainingSec,
+        evidence_photo: gr.getValue('evidence_photo') || '',
+        ai_image_status: gr.getValue('ai_image_status') || '',
+        ai_triage_notes: gr.getValue('ai_triage_notes') || '',
+        created_on: gr.getDisplayValue('sys_created_on') || '',
+        lat: hasCoords ? latRaw : null,
+        lng: hasCoords ? lngRaw : null
+      };
+
+      queue.push(item);
+
+      if (hasCoords) {
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [lngRaw, latRaw] },
+          properties: {
+            sys_id: item.sys_id,
+            number: item.number,
+            priority: item.priority,
+            vendor: item.vendor,
+            escalated: item.escalated
+          }
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      geojson: { type: 'FeatureCollection', features: features },
+      queue: queue
+    };
+  },
+
+  acknowledgeComplaint: function(sysId) {
+    if (!this.isAuthorizedOfficer()) return { ok: false, error: 'Unauthorized' };
+    var gr = new GlideRecord('x_2352569_safebite_complaint');
+    if (!sysId || !gr.get(sysId)) return { ok: false, error: 'Complaint not found.' };
+
+    var now = new GlideDateTime();
+    gr.setValue('state', 'work_in_progress');
+    if (!gr.getValue('acknowledged_at')) {
+      gr.setValue('acknowledged_at', now.getValue());
+    }
+    gr.setValue('verification_stage', 'authority_inspecting');
+    gr.setValue('assigned_official_name', gs.getUserDisplayName() || gr.getValue('assigned_official_name'));
+    gr.update();
+    return { ok: true };
+  },
+
+  updateComplaintStatus: function(sysId, newState, notes) {
+    if (!this.isAuthorizedOfficer()) return { ok: false, error: 'Unauthorized' };
+    var allowed = ['new', 'assess', 'work_in_progress', 'on_hold', 'completed', 'cancelled'];
+    if (allowed.indexOf(String(newState)) === -1) return { ok: false, error: 'Invalid status.' };
+
+    var gr = new GlideRecord('x_2352569_safebite_complaint');
+    if (!sysId || !gr.get(sysId)) return { ok: false, error: 'Complaint not found.' };
+
+    gr.setValue('state', String(newState));
+    if (newState === 'completed') {
+      gr.setValue('verification_stage', 'violation_confirmed');
+    }
+    if (notes) {
+      var existing = gr.getValue('ai_triage_notes') || '';
+      var prefix = '[' + gs.getUserDisplayName() + ' - ' + newState + ']: ' + String(notes);
+      gr.setValue('ai_triage_notes', existing ? (existing + ' | ' + prefix) : prefix);
+    }
+    gr.update();
+    return { ok: true };
+  },
+
+  escalateManually: function(sysId, reason) {
+    if (!this.isAuthorizedOfficer()) return { ok: false, error: 'Unauthorized' };
+    var gr = new GlideRecord('x_2352569_safebite_complaint');
+    if (!sysId || !gr.get(sysId)) return { ok: false, error: 'Complaint not found.' };
+
+    var currentLvl = parseInt(gr.getValue('escalation_level'), 10) || 1;
+    var nextLvl = Math.min(3, currentLvl + 1);
+    gr.setValue('escalated', true);
+    gr.setValue('escalation_level', nextLvl);
+
+    var note = '[Escalated to L' + nextLvl + ' by ' + gs.getUserDisplayName() + ']: ' + (reason || 'Manual DFSO escalation');
+    var existing = gr.getValue('ai_triage_notes') || '';
+    gr.setValue('ai_triage_notes', existing ? (existing + ' | ' + note) : note);
+    gr.update();
+
+    gs.eventQueue('x_2352569_safebite.complaint.escalated', gr, String(nextLvl), gr.getValue('number'));
+    return { ok: true, escalation_level: nextLvl };
+  },
+
+  type: 'SafeBiteAdminService'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-20 09:14:58</sys_created_on>
+        <sys_id>e686bf81c391135000c4d8ec050131d9</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>SafeBiteAdminService</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_script_include_e686bf81c391135000c4d8ec050131d9</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-20 09:14:58</sys_updated_on>
+    </sys_script_include>
+</record_update>

@@ -1,15 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?><database>
     <element db_object_id="a1cf09529d124989a21b0b3837b3b8e7" label="SafeBite Jurisdiction" name="x_2352569_safebite_jurisdict" type="collection">
+        <element label="Higher Official User" max_length="32" name="higher_official_user" reference="sys_user" type="reference"/>
         <element display="true" label="Jurisdiction Name" max_length="100" name="jurisdiction_name" type="string"/>
         <element label="Official User" max_length="32" name="official_user" reference="sys_user" type="reference"/>
         <element hint="Comma-separated pin codes, e.g. 517501,517502,517507" label="Pin Codes" max_length="500" name="pin_codes" type="string"/>
         <element label="Official Email" max_length="120" name="official_email" type="string"/>
+        <element label="Higher Official Name" max_length="100" name="higher_official_name" type="string"/>
         <element label="State" max_length="80" name="state" type="string"/>
         <element label="Latitude" max_length="15" name="latitude" type="decimal"/>
         <element label="City" max_length="80" name="city" type="string"/>
+        <element label="Higher Official Email" max_length="100" name="higher_official_email" type="string"/>
         <element label="Longitude" max_length="15" name="longitude" type="decimal"/>
         <element label="Official Name" max_length="100" name="official_name" type="string"/>
         <index name="index">
+            <element name="higher_official_user"/>
+        </index>
+        <index name="index2">
             <element name="official_user"/>
         </index>
     </element>

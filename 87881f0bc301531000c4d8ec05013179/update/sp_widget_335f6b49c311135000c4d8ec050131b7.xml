@@ -1,0 +1,1156 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sp_widget">
+    <sp_widget action="INSERT_OR_UPDATE">
+        <category>custom</category>
+        <client_script><![CDATA[api.controller = function($scope, $timeout, $interval) {
+  var c = this;
+  c.kpis = c.data.kpis || {};
+  c.queue = c.data.queue || [];
+  c.geojson = c.data.geojson || { type: 'FeatureCollection', features: [] };
+  c.lastSynced = c.data.lastSynced || '';
+  c.filters = { priority: 'all', state: 'open', days: '0' };
+  c.searchText = '';
+  c.selected = null;
+  c.actionNotes = '';
+  c.autoRefresh = true;
+  c.mappedCount = 0;
+
+  var map = null;
+  var markers = [];
+  var tickInterval = null;
+  var syncInterval = null;
+
+  function escHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, function(ch) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch];
+    });
+  }
+
+  c.getDirectionsUrl = function(item) {
+    if (!item) return '#';
+    if (item.lat !== null && item.lng !== null && !isNaN(item.lat) && !isNaN(item.lng)) {
+      return 'https://www.google.com/maps/dir/?api=1&destination=' + item.lat + ',' + item.lng;
+    }
+    var q = encodeURIComponent((item.vendor || '') + ' ' + (item.city || ''));
+    return 'https://www.google.com/maps/search/?api=1&query=' + q;
+  };
+
+  function showToast(msg, isErr) {
+    c.toastMsg = msg;
+    c.toastErr = !!isErr;
+    $timeout(function() { c.toastMsg = ''; }, 4000);
+  }
+
+  function clearMarkers() {
+    for (var i = 0; i < markers.length; i++) {
+      markers[i].remove();
+    }
+    markers = [];
+  }
+
+  function renderMarkers() {
+    if (!map || !window.mapboxgl) return;
+    clearMarkers();
+    var count = 0;
+
+    for (var i = 0; i < c.queue.length; i++) {
+      var item = c.queue[i];
+      if (item.lat === null || item.lng === null || isNaN(item.lat) || isNaN(item.lng)) continue;
+      count++;
+
+      (function(complaint) {
+        var el = document.createElement('div');
+        el.className = 'sbo-pin is-p' + (complaint.priority || '3');
+        el.title = complaint.number + ' • ' + complaint.vendor;
+
+        var dirUrl = c.getDirectionsUrl(complaint);
+        var popEl = document.createElement('div');
+        popEl.className = 'sbo-popup';
+        popEl.innerHTML =
+          '<div class="sbo-pop-head">' +
+            '<span class="sbo-pill is-p' + escHtml(complaint.priority || '3') + '">P' + escHtml(complaint.priority || '3') + '</span>' +
+            '<span class="sbo-id">' + escHtml(complaint.number) + '</span>' +
+          '</div>' +
+          '<div class="sbo-pop-vendor">' + escHtml(complaint.vendor) + '</div>' +
+          '<div class="sbo-pop-loc">' + escHtml(complaint.city || (complaint.lat + ', ' + complaint.lng)) + '</div>' +
+          '<div class="sbo-pop-actions">' +
+            '<a class="sbo-pop-btn is-dir" href="' + dirUrl + '" target="_blank" rel="noopener noreferrer">Get Directions ↗</a>' +
+            '<button type="button" class="sbo-pop-btn is-case">Inspect Case</button>' +
+          '</div>';
+
+        var popup = new window.mapboxgl.Popup({ offset: 18, maxWidth: '270px' }).setDOMContent(popEl);
+
+        popEl.querySelector('.sbo-pop-btn.is-case').addEventListener('click', function() {
+          popup.remove();
+          $scope.$applyAsync(function() {
+            c.selectComplaint(complaint);
+          });
+        });
+
+        var mk = new window.mapboxgl.Marker(el)
+          .setLngLat([parseFloat(complaint.lng), parseFloat(complaint.lat)])
+          .setPopup(popup)
+          .addTo(map);
+
+        markers.push(mk);
+      })(item);
+    }
+
+    $scope.$applyAsync(function() {
+      c.mappedCount = count;
+    });
+  }
+
+  function initMap() {
+    if (!c.data.authorized || !c.data.mapboxToken) return;
+    if (typeof window.mapboxgl === 'undefined') {
+      c.mapError = 'Mapbox GL JS library did not load. Verify the Widget Dependency URLs.';
+      return;
+    }
+
+    try {
+      window.mapboxgl.accessToken = c.data.mapboxToken;
+      map = new window.mapboxgl.Map({
+        container: 'sbo-mapbox-container',
+        style: 'mapbox://styles/mapbox/streets-v12',
+        center: [79.4192, 13.6288],
+        zoom: 6
+      });
+      map.addControl(new window.mapboxgl.NavigationControl(), 'top-right');
+      map.on('load', function() {
+    
+        renderMarkers();
+        c.fitMapBounds();
+      });
+    } catch (e) {
+      c.mapError = 'Mapbox initialization failed: ' + e.message;
+    }
+  }
+
+  c.fitMapBounds = function() {
+    if (!map || !window.mapboxgl) return;
+    var bounds = new window.mapboxgl.LngLatBounds();
+    var pts = 0;
+    for (var i = 0; i < c.queue.length; i++) {
+      if (c.queue[i].lat !== null && c.queue[i].lng !== null) {
+        bounds.extend([parseFloat(c.queue[i].lng), parseFloat(c.queue[i].lat)]);
+        pts++;
+      }
+    }
+    if (pts === 1) {
+      map.flyTo({ center: bounds.getCenter(), zoom: 14 });
+    } else if (pts > 1) {
+      map.fitBounds(bounds, { padding: 50, maxZoom: 14 });
+    }
+  };
+
+  function applySnapshot(resData) {
+    c.kpis = resData.kpis || {};
+    c.queue = resData.queue || [];
+    c.geojson = resData.geojson || { type: 'FeatureCollection', features: [] };
+    c.lastSynced = resData.lastSynced || '';
+    renderMarkers();
+
+    if (c.selected) {
+      var updated = null;
+      for (var i = 0; i < c.queue.length; i++) {
+        if (c.queue[i].sys_id === c.selected.sys_id) {
+          updated = c.queue[i];
+          break;
+        }
+      }
+      c.selected = updated;
+    }
+  }
+
+  c.refreshData = function() {
+    c.loading = true;
+    c.server.get({ action: 'refresh', filters: c.filters }).then(function(r) {
+      c.loading = false;
+      if (r && r.data) applySnapshot(r.data);
+    }, function() {
+      c.loading = false;
+    });
+  };
+
+  c.quickFilter = function(priority, state) {
+    c.filters.priority = priority;
+    c.filters.state = state;
+    c.refreshData();
+  };
+
+  c.selectComplaint = function(item) {
+    c.selected = item;
+    c.actionNotes = '';
+    if (map && item && item.lat !== null && item.lng !== null) {
+      map.flyTo({ center: [parseFloat(item.lng), parseFloat(item.lat)], zoom: 14, speed: 1.4 });
+    }
+  };
+
+  c.closeDrawer = function() {
+    c.selected = null;
+    c.actionNotes = '';
+  };
+
+  c.acknowledge = function(item, $event) {
+    if ($event) $event.stopPropagation();
+    c.busyId = item.sys_id;
+    c.server.get({
+      action: 'acknowledge',
+      sys_id: item.sys_id,
+      filters: c.filters
+    }).then(function(r) {
+      c.busyId = '';
+      if (r && r.data) {
+        applySnapshot(r.data);
+        var ok = r.data.actionRes && r.data.actionRes.ok;
+        showToast(ok ? ('Acknowledged ' + item.number + ' — SLA clock stopped.') : (r.data.actionRes.error || 'Action failed'), !ok);
+      }
+    }, function() { c.busyId = ''; });
+  };
+
+  c.updateStatus = function(item, newState) {
+    c.busyId = item.sys_id;
+    c.server.get({
+      action: 'update_status',
+      sys_id: item.sys_id,
+      state: newState,
+      notes: c.actionNotes,
+      filters: c.filters
+    }).then(function(r) {
+      c.busyId = '';
+      if (r && r.data) {
+        applySnapshot(r.data);
+        var ok = r.data.actionRes && r.data.actionRes.ok;
+        showToast(ok ? ('Updated ' + item.number + ' to ' + newState.replace(/_/g, ' ') + '.') : (r.data.actionRes.error || 'Update failed'), !ok);
+      }
+    }, function() { c.busyId = ''; });
+  };
+
+  c.escalate = function(item) {
+    c.busyId = item.sys_id;
+    c.server.get({
+      action: 'escalate',
+      sys_id: item.sys_id,
+      reason: c.actionNotes || 'Manual escalation to DFSO',
+      filters: c.filters
+    }).then(function(r) {
+      c.busyId = '';
+      if (r && r.data) {
+        applySnapshot(r.data);
+        var ok = r.data.actionRes && r.data.actionRes.ok;
+        showToast(ok ? ('Escalated ' + item.number + ' to higher officer.') : (r.data.actionRes.error || 'Escalation failed'), !ok);
+      }
+    }, function() { c.busyId = ''; });
+  };
+
+  c.formatSla = function(item) {
+    if (!item) return '';
+    if (item.state === 'completed') return 'Resolved';
+    if (item.acknowledged_at || item.state === 'work_in_progress') return 'Acknowledged ✓';
+    if (item.sla_remaining_sec === null || item.sla_remaining_sec === undefined) return 'No SLA';
+    var sec = item.sla_remaining_sec;
+    if (sec <= 0) {
+      var overMin = Math.floor(Math.abs(sec) / 60);
+      return 'BREACHED +' + overMin + 'm';
+    }
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    if (h > 0) return h + 'h ' + m + 'm left';
+    return m + 'm ' + (s < 10 ? '0' : '') + s + 's';
+  };
+
+  c.getSlaClass = function(item) {
+    if (!item) return '';
+    if (item.state === 'completed' || item.acknowledged_at || item.state === 'work_in_progress') return 'is-done';
+    if (item.escalated || (item.sla_remaining_sec !== null && item.sla_remaining_sec <= 0)) return 'is-breach';
+    if (item.sla_remaining_sec !== null && item.sla_remaining_sec <= 300) return 'is-warn';
+    return 'is-ok';
+  };
+
+  tickInterval = $interval(function() {
+    for (var i = 0; i < c.queue.length; i++) {
+      if (c.queue[i].sla_remaining_sec !== null && c.queue[i].sla_remaining_sec !== undefined) {
+        c.queue[i].sla_remaining_sec--;
+      }
+    }
+  }, 1000);
+
+  c.toggleAutoRefresh = function() {
+    if (syncInterval) {
+      $interval.cancel(syncInterval);
+      syncInterval = null;
+    }
+    if (c.autoRefresh) {
+      syncInterval = $interval(function() { c.refreshData(); }, 30000);
+    }
+  };
+
+  $timeout(function() {
+    initMap();
+    c.toggleAutoRefresh();
+  }, 150);
+
+  $scope.$on('$destroy', function() {
+    if (tickInterval) $interval.cancel(tickInterval);
+    if (syncInterval) $interval.cancel(syncInterval);
+    clearMarkers();
+    if (map) map.remove();
+  });
+};]]></client_script>
+        <controller_as>c</controller_as>
+        <css>.sbo-shell {&#13;
+  font-family: 'Source Sans Pro', 'Lato', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;&#13;
+  background: #F4F6FA;&#13;
+  color: #18202C;&#13;
+  min-height: 100vh;&#13;
+  padding: 20px 28px 40px;&#13;
+  -webkit-font-smoothing: antialiased;&#13;
+  line-height: 1.45;&#13;
+}&#13;
+&#13;
+.sbo-shell *, .sbo-shell *::before, .sbo-shell *::after {&#13;
+  box-sizing: border-box;&#13;
+  font-family: inherit;&#13;
+}&#13;
+&#13;
+/* Unauthorized Card */&#13;
+.sbo-unauth {&#13;
+  max-width: 440px;&#13;
+  margin: 72px auto;&#13;
+  background: #FFFFFF;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-top: 5px solid #3730A3;&#13;
+  border-radius: 8px;&#13;
+  padding: 32px 28px;&#13;
+  text-align: center;&#13;
+}&#13;
+.sbo-unauth h2 { margin: 0 0 8px; font-size: 19px; font-weight: 700; color: #111827; }&#13;
+.sbo-unauth p { margin: 0 0 20px; font-size: 13.5px; color: #526071; }&#13;
+&#13;
+/* Top Command Header */&#13;
+.sbo-topbar {&#13;
+  display: flex;&#13;
+  justify-content: space-between;&#13;
+  align-items: center;&#13;
+  flex-wrap: wrap;&#13;
+  gap: 14px;&#13;
+  background: #FFFFFF;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-left: 5px solid #3730A3;&#13;
+  border-radius: 8px;&#13;
+  padding: 14px 20px;&#13;
+  margin-bottom: 16px;&#13;
+}&#13;
+&#13;
+.sbo-brand { display: flex; align-items: center; gap: 12px; }&#13;
+.sbo-live-dot {&#13;
+  width: 10px; height: 10px; border-radius: 50%;&#13;
+  background: #4F46E5;&#13;
+  box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.18);&#13;
+  flex-shrink: 0;&#13;
+}&#13;
+.sbo-title { margin: 0; font-size: 19px; font-weight: 700; color: #111827; }&#13;
+.sbo-sub { font-size: 12.5px; color: #5C6B7E; margin-top: 2px; }&#13;
+.sbo-sub strong { color: #3730A3; font-weight: 600; }&#13;
+&#13;
+.sbo-top-actions { display: flex; align-items: center; gap: 10px; }&#13;
+.sbo-auto-toggle {&#13;
+  display: inline-flex; align-items: center; gap: 7px;&#13;
+  font-size: 12.5px; font-weight: 600; color: #3B4758;&#13;
+  margin: 0 4px 0 0; cursor: pointer; user-select: none;&#13;
+}&#13;
+.sbo-auto-toggle input[type="checkbox"] {&#13;
+  accent-color: #3730A3; width: 15px; height: 15px; margin: 0; cursor: pointer;&#13;
+}&#13;
+&#13;
+/* Executive KPI Strip */&#13;
+.sbo-kpi-grid {&#13;
+  display: grid;&#13;
+  grid-template-columns: repeat(6, minmax(0, 1fr));&#13;
+  gap: 12px;&#13;
+  margin-bottom: 16px;&#13;
+}&#13;
+&#13;
+.sbo-kpi-card {&#13;
+  background: #FFFFFF;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-top: 5px solid #64748B;&#13;
+  border-radius: 8px;&#13;
+  padding: 13px 15px 12px;&#13;
+  cursor: pointer;&#13;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;&#13;
+}&#13;
+.sbo-kpi-card:hover {&#13;
+  border-color: #6366F1;&#13;
+  border-top-color: #3730A3;&#13;
+  box-shadow: 0 4px 12px rgba(55, 48, 163, 0.1);&#13;
+  transform: translateY(-1px);&#13;
+}&#13;
+.sbo-kpi-card.is-alert { border-color: #FCA5A5; border-top-color: #C81E1E; background: #FFFBFB; }&#13;
+.sbo-kpi-card.is-warn { border-color: #FDBA74; border-top-color: #C2410C; background: #FFFCF9; }&#13;
+&#13;
+.sbo-kpi-label {&#13;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;&#13;
+  color: #5C6B7E; letter-spacing: 0.04em; line-height: 1.3;&#13;
+}&#13;
+.sbo-kpi-val {&#13;
+  font-size: 26px; font-weight: 700; line-height: 1.15;&#13;
+  margin: 6px 0 4px; color: #18202C; font-variant-numeric: tabular-nums;&#13;
+}&#13;
+.sbo-kpi-val span { font-size: 13px; font-weight: 600; color: #64748B; margin-left: 2px; }&#13;
+.sbo-kpi-val.is-red { color: #B91C1C; }&#13;
+.sbo-kpi-val.is-amber { color: #C2410C; }&#13;
+.sbo-kpi-val.is-blue { color: #3730A3; }&#13;
+.sbo-kpi-val.is-green { color: #15803D; }&#13;
+.sbo-kpi-hint { font-size: 11.5px; color: #6B7A8F; }&#13;
+&#13;
+/* Single-Row Filter Bar */&#13;
+.sbo-filter-bar {&#13;
+  display: flex;&#13;
+  flex-wrap: wrap;&#13;
+  align-items: center;&#13;
+  gap: 12px;&#13;
+  background: #FFFFFF;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-radius: 8px;&#13;
+  padding: 10px 16px;&#13;
+  margin-bottom: 16px;&#13;
+}&#13;
+&#13;
+.sbo-filter-group { display: flex; align-items: center; gap: 7px; }&#13;
+.sbo-filter-group label { font-size: 12px; font-weight: 700; color: #334155; margin: 0; }&#13;
+.sbo-filter-group select,&#13;
+.sbo-filter-search input {&#13;
+  height: 36px;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-radius: 6px;&#13;
+  padding: 0 11px;&#13;
+  font-size: 13px;&#13;
+  font-weight: 600;&#13;
+  background: #F8FAFC;&#13;
+  color: #18202C;&#13;
+}&#13;
+.sbo-filter-group select { padding-right: 26px; cursor: pointer; }&#13;
+.sbo-filter-group select:focus,&#13;
+.sbo-filter-search input:focus {&#13;
+  outline: none;&#13;
+  background: #FFFFFF;&#13;
+  border-color: #3730A3;&#13;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);&#13;
+}&#13;
+.sbo-filter-search { flex: 1; min-width: 220px; }&#13;
+.sbo-filter-search input { width: 100%; font-weight: 400; }&#13;
+&#13;
+.sbo-legend {&#13;
+  display: flex; align-items: center; gap: 14px;&#13;
+  font-size: 12px; font-weight: 700; color: #334155;&#13;
+  padding-left: 12px; border-left: 2px solid #CBD5E1;&#13;
+}&#13;
+.sbo-dot {&#13;
+  display: inline-block; width: 9px; height: 9px; border-radius: 50%;&#13;
+  margin-right: 5px; vertical-align: middle;&#13;
+}&#13;
+.sbo-dot.is-p1 { background: #DC2626; }&#13;
+.sbo-dot.is-p2 { background: #D97706; }&#13;
+.sbo-dot.is-p3 { background: #3730A3; }&#13;
+&#13;
+/* Toast */&#13;
+.sbo-toast {&#13;
+  background: #EEF2FF; border: 2px solid #818CF8; color: #312E81;&#13;
+  padding: 10px 14px; border-radius: 6px; font-size: 13px; font-weight: 700; margin-bottom: 14px;&#13;
+}&#13;
+.sbo-toast.is-err { background: #FEF2F2; border-color: #F87171; color: #991B1B; }&#13;
+&#13;
+/* Split Workspace */&#13;
+.sbo-workspace {&#13;
+  display: grid;&#13;
+  grid-template-columns: minmax(0, 1.55fr) minmax(350px, 1fr);&#13;
+  gap: 16px;&#13;
+  align-items: stretch;&#13;
+}&#13;
+&#13;
+.sbo-map-card,&#13;
+.sbo-queue-card {&#13;
+  background: #FFFFFF;&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-radius: 8px;&#13;
+  overflow: hidden;&#13;
+  display: flex;&#13;
+  flex-direction: column;&#13;
+}&#13;
+&#13;
+.sbo-map-head,&#13;
+.sbo-queue-head {&#13;
+  display: flex; justify-content: space-between; align-items: center;&#13;
+  padding: 12px 16px;&#13;
+  border-bottom: 2px solid #CBD5E1;&#13;
+  background: #FAFBFD;&#13;
+}&#13;
+.sbo-map-head strong,&#13;
+.sbo-queue-head strong { font-size: 14px; font-weight: 700; color: #18202C; }&#13;
+.sbo-queue-sub { font-size: 11.5px; font-weight: 600; color: #5C6B7E; }&#13;
+&#13;
+/* Map Container */&#13;
+.sbo-map-canvas {&#13;
+  width: 100%;&#13;
+  height: 420px;&#13;
+  background: #E2E8F0;&#13;
+}&#13;
+.sbo-map-canvas .mapboxgl-ctrl-group {&#13;
+  border: 2px solid #1E293B !important;&#13;
+  border-radius: 6px !important;&#13;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2) !important;&#13;
+  overflow: hidden;&#13;
+}&#13;
+.sbo-map-fallback { padding: 48px 24px; text-align: center; color: #5C6B7E; font-size: 13.5px; }&#13;
+&#13;
+/* SLA Triage Queue */&#13;
+.sbo-queue-list {&#13;
+  max-height: 420px;&#13;
+  overflow-y: auto;&#13;
+  padding: 12px;&#13;
+  background: #F1F5F9;&#13;
+}&#13;
+&#13;
+.sbo-q-item {&#13;
+  border: 2px solid #CBD5E1;&#13;
+  border-left: 5px solid #94A3B8;&#13;
+  border-radius: 7px;&#13;
+  padding: 12px 14px;&#13;
+  margin-bottom: 10px;&#13;
+  cursor: pointer;&#13;
+  background: #FFFFFF;&#13;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;&#13;
+}&#13;
+.sbo-q-item:last-child { margin-bottom: 0; }&#13;
+.sbo-q-item:hover {&#13;
+  border-color: #6366F1;&#13;
+  border-left-color: #3730A3;&#13;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.08);&#13;
+}&#13;
+.sbo-q-item.is-selected {&#13;
+  border-color: #4F46E5;&#13;
+  border-left-color: #312E81;&#13;
+  background: #F8F9FF;&#13;
+}&#13;
+.sbo-q-item.is-escalated {&#13;
+  border-color: #FCA5A5;&#13;
+  border-left-color: #C81E1E;&#13;
+}&#13;
+&#13;
+.sbo-q-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 7px; }&#13;
+.sbo-q-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }&#13;
+&#13;
+.sbo-pill {&#13;
+  font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 4px;&#13;
+}&#13;
+.sbo-pill.is-p1 { background: #FEF2F2; color: #B91C1C; border: 2px solid #F87171; }&#13;
+.sbo-pill.is-p2 { background: #FFF7ED; color: #C2410C; border: 2px solid #FB923C; }&#13;
+.sbo-pill.is-p3 { background: #EEF2FF; color: #3730A3; border: 2px solid #818CF8; }&#13;
+&#13;
+.sbo-id { font-size: 12px; font-weight: 700; color: #334155; font-variant-numeric: tabular-nums; }&#13;
+.sbo-esc-tag {&#13;
+  font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 4px;&#13;
+  background: #B91C1C; color: #FFFFFF;&#13;
+}&#13;
+&#13;
+.sbo-sla-pill {&#13;
+  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; font-variant-numeric: tabular-nums;&#13;
+}&#13;
+.sbo-sla-pill.is-ok, .sbo-sla-banner.is-ok { background: #F0FDF4; color: #166534; border: 2px solid #86EFAC; }&#13;
+.sbo-sla-pill.is-warn, .sbo-sla-banner.is-warn { background: #FFFBEB; color: #92400E; border: 2px solid #FCD34D; }&#13;
+.sbo-sla-pill.is-breach, .sbo-sla-banner.is-breach { background: #FEF2F2; color: #991B1B; border: 2px solid #FCA5A5; }&#13;
+.sbo-sla-pill.is-done, .sbo-sla-banner.is-done { background: #EEF2FF; color: #3730A3; border: 2px solid #A5B4FC; }&#13;
+&#13;
+.sbo-q-vendor { font-size: 14px; font-weight: 700; color: #111827; margin-bottom: 3px; }&#13;
+.sbo-q-desc {&#13;
+  font-size: 12.5px; color: #475569; margin: 0 0 10px;&#13;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;&#13;
+}&#13;
+.sbo-q-foot {&#13;
+  display: flex; justify-content: space-between; align-items: center;&#13;
+  padding-top: 8px; border-top: 2px solid #E2E8F0; font-size: 12px; font-weight: 600; color: #5C6B7E;&#13;
+}&#13;
+&#13;
+.sbo-shell button.sbo-ack-btn {&#13;
+  background: #3730A3 !important;&#13;
+  color: #FFFFFF !important;&#13;
+  border: 2px solid #312E81 !important;&#13;
+  border-radius: 6px;&#13;
+  padding: 5px 12px;&#13;
+  font-size: 12px;&#13;
+  font-weight: 700;&#13;
+  cursor: pointer;&#13;
+}&#13;
+.sbo-shell button.sbo-ack-btn:hover { background: #312E81 !important; }&#13;
+.sbo-empty { padding: 40px 16px; text-align: center; color: #5C6B7E; font-size: 13px; font-weight: 600; }&#13;
+&#13;
+/* High-Contrast Color Pins */&#13;
+.sbo-pin {&#13;
+  width: 20px;&#13;
+  height: 20px;&#13;
+  border-radius: 50%;&#13;
+  border: 3px solid #FFFFFF;&#13;
+  box-shadow: 0 0 0 2px #111827, 0 3px 8px rgba(0, 0, 0, 0.45);&#13;
+  cursor: pointer;&#13;
+}&#13;
+.sbo-pin.is-p1 { background: #DC2626; animation: sboPulse 1.5s infinite; }&#13;
+.sbo-pin.is-p2 { background: #D97706; }&#13;
+.sbo-pin.is-p3 { background: #3730A3; }&#13;
+&#13;
+@keyframes sboPulse {&#13;
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.8), 0 0 0 2px #111827; }&#13;
+  70% { box-shadow: 0 0 0 13px rgba(220, 38, 38, 0), 0 0 0 2px #111827; }&#13;
+  100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0), 0 0 0 2px #111827; }&#13;
+}&#13;
+&#13;
+/* Marker Popup */&#13;
+.sbo-map-canvas .mapboxgl-popup-content {&#13;
+  padding: 12px 14px !important;&#13;
+  border: 2px solid #1E293B !important;&#13;
+  border-radius: 8px !important;&#13;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22) !important;&#13;
+}&#13;
+.sbo-map-canvas .mapboxgl-popup-close-button {&#13;
+  font-size: 16px; font-weight: 700; color: #475569; padding: 4px 8px;&#13;
+}&#13;
+.sbo-pop-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }&#13;
+.sbo-pop-vendor { font-size: 14px; font-weight: 700; color: #111827; line-height: 1.3; }&#13;
+.sbo-pop-loc { font-size: 12px; color: #5C6B7E; margin: 2px 0 10px; }&#13;
+.sbo-pop-actions { display: flex; gap: 6px; }&#13;
+.sbo-pop-btn {&#13;
+  flex: 1; height: 32px; border-radius: 6px; font-size: 12px; font-weight: 700;&#13;
+  display: inline-flex; align-items: center; justify-content: center;&#13;
+  text-decoration: none !important; cursor: pointer; border: 2px solid transparent;&#13;
+}&#13;
+.sbo-pop-btn.is-dir { background: #3730A3 !important; color: #FFFFFF !important; border-color: #312E81 !important; }&#13;
+.sbo-pop-btn.is-dir:hover { background: #312E81 !important; }&#13;
+.sbo-pop-btn.is-case { background: #FFFFFF !important; color: #1E293B !important; border-color: #94A3B8 !important; }&#13;
+.sbo-pop-btn.is-case:hover { background: #F1F5F9 !important; border-color: #475569 !important; }&#13;
+&#13;
+/* Slide-Over Case Drawer */&#13;
+.sbo-drawer-backdrop {&#13;
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.4); z-index: 1040;&#13;
+}&#13;
+.sbo-drawer {&#13;
+  position: fixed; top: 0; right: 0; width: 470px; max-width: 94vw; height: 100vh;&#13;
+  background: #FFFFFF; z-index: 1050;&#13;
+  box-shadow: -8px 0 28px rgba(15, 23, 42, 0.18);&#13;
+  display: flex; flex-direction: column;&#13;
+  border-left: 3px solid #3730A3;&#13;
+}&#13;
+.sbo-drawer-head {&#13;
+  display: flex; justify-content: space-between; align-items: flex-start;&#13;
+  padding: 18px 20px; border-bottom: 2px solid #CBD5E1; background: #FAFBFD;&#13;
+}&#13;
+.sbo-drawer-title { margin: 8px 0 0; font-size: 17px; font-weight: 700; color: #111827; }&#13;
+.sbo-close-btn {&#13;
+  background: #FFFFFF; border: 2px solid #CBD5E1; border-radius: 6px;&#13;
+  width: 32px; height: 32px; font-size: 14px; font-weight: 700; color: #334155; cursor: pointer;&#13;
+}&#13;
+.sbo-close-btn:hover { background: #F1F5F9; border-color: #64748B; }&#13;
+.sbo-drawer-body { padding: 18px 20px; overflow-y: auto; flex: 1; }&#13;
+&#13;
+.sbo-sla-banner {&#13;
+  display: flex; justify-content: space-between; align-items: center;&#13;
+  padding: 11px 14px; border-radius: 6px; margin-bottom: 16px;&#13;
+}&#13;
+.sbo-sla-banner strong { font-size: 13px; font-weight: 700; }&#13;
+.sbo-sla-sub { font-size: 12px; opacity: 0.9; margin-top: 2px; }&#13;
+.sbo-sla-big { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }&#13;
+&#13;
+.sbo-evidence-box { border: 2px solid #CBD5E1; border-radius: 7px; overflow: hidden; margin-bottom: 16px; }&#13;
+.sbo-ev-head {&#13;
+  display: flex; justify-content: space-between; align-items: center;&#13;
+  padding: 8px 12px; background: #F8FAFC; border-bottom: 2px solid #CBD5E1;&#13;
+  font-size: 12px; font-weight: 700;&#13;
+}&#13;
+.sbo-ai-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; background: #E2E8F0; color: #334155; }&#13;
+.sbo-ai-pill.is-valid { background: #DCFCE7; color: #166534; border: 1.5px solid #86EFAC; }&#13;
+.sbo-ai-pill.is-needs_manual_review { background: #FEF3C7; color: #92400E; border: 1.5px solid #FCD34D; }&#13;
+.sbo-ev-img { width: 100%; max-height: 220px; object-fit: cover; display: block; }&#13;
+&#13;
+.sbo-meta-grid {&#13;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;&#13;
+  padding: 12px 14px; background: #F8FAFC; border: 2px solid #CBD5E1;&#13;
+  border-radius: 7px; margin-bottom: 16px;&#13;
+}&#13;
+.sbo-meta-grid label, .sbo-section label, .sbo-action-panel label {&#13;
+  display: block; font-size: 11px; font-weight: 700; text-transform: uppercase;&#13;
+  letter-spacing: 0.04em; color: #5C6B7E; margin: 0 0 3px;&#13;
+}&#13;
+.sbo-meta-grid span { font-size: 13px; font-weight: 700; color: #18202C; }&#13;
+.sbo-section { margin-bottom: 16px; }&#13;
+.sbo-section p { margin: 0; font-size: 13.5px; line-height: 1.55; color: #273240; }&#13;
+&#13;
+.sbo-triage-box {&#13;
+  background: #F8FAFC; border: 2px solid #CBD5E1; border-left: 5px solid #3730A3;&#13;
+  border-radius: 6px; padding: 10px 12px; font-size: 12.5px; color: #334155;&#13;
+}&#13;
+&#13;
+.sbo-action-panel { border-top: 2px solid #CBD5E1; padding-top: 16px; }&#13;
+.sbo-action-panel textarea {&#13;
+  width: 100%; border: 2px solid #CBD5E1; border-radius: 6px; padding: 9px 11px;&#13;
+  font-size: 13px; color: #18202C; background: #FFFFFF; margin-bottom: 12px; resize: vertical;&#13;
+}&#13;
+.sbo-action-panel textarea:focus {&#13;
+  outline: none; border-color: #3730A3; box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);&#13;
+}&#13;
+.sbo-action-btns { display: flex; flex-wrap: wrap; gap: 8px; }&#13;
+&#13;
+/* Buttons */&#13;
+.sbo-shell .sbo-btn,&#13;
+.sbo-shell a.sbo-btn,&#13;
+.sbo-shell button.sbo-btn {&#13;
+  height: 36px;&#13;
+  padding: 0 14px;&#13;
+  font-size: 13px;&#13;
+  font-weight: 700;&#13;
+  border-radius: 6px;&#13;
+  border: 2px solid transparent;&#13;
+  display: inline-flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  gap: 6px;&#13;
+  cursor: pointer;&#13;
+  text-decoration: none !important;&#13;
+  line-height: 1;&#13;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;&#13;
+}&#13;
+&#13;
+.sbo-shell .sbo-btn-sm,&#13;
+.sbo-shell button.sbo-btn-sm {&#13;
+  height: 30px;&#13;
+  padding: 0 12px;&#13;
+  font-size: 12px;&#13;
+  font-weight: 700;&#13;
+  border-radius: 6px;&#13;
+  background: #EEF2FF !important;&#13;
+  color: #3730A3 !important;&#13;
+  border: 2px solid #818CF8 !important;&#13;
+  display: inline-flex;&#13;
+  align-items: center;&#13;
+  justify-content: center;&#13;
+  cursor: pointer;&#13;
+}&#13;
+.sbo-shell .sbo-btn-sm:hover { background: #E0E7FF !important; }&#13;
+&#13;
+.sbo-shell .sbo-btn-primary {&#13;
+  background: #3730A3 !important;&#13;
+  color: #FFFFFF !important;&#13;
+  border-color: #312E81 !important;&#13;
+}&#13;
+.sbo-shell .sbo-btn-primary:hover { background: #312E81 !important; }&#13;
+&#13;
+.sbo-shell .sbo-btn-success {&#13;
+  background: #15803D !important;&#13;
+  color: #FFFFFF !important;&#13;
+  border-color: #166534 !important;&#13;
+}&#13;
+.sbo-shell .sbo-btn-success:hover { background: #166534 !important; }&#13;
+&#13;
+.sbo-shell .sbo-btn-danger {&#13;
+  background: #B91C1C !important;&#13;
+  color: #FFFFFF !important;&#13;
+  border-color: #991B1B !important;&#13;
+}&#13;
+.sbo-shell .sbo-btn-danger:hover { background: #991B1B !important; }&#13;
+&#13;
+.sbo-shell .sbo-btn-ghost {&#13;
+  background: #FFFFFF !important;&#13;
+  color: #1E293B !important;&#13;
+  border-color: #94A3B8 !important;&#13;
+}&#13;
+.sbo-shell .sbo-btn-ghost:hover {&#13;
+  background: #F8FAFC !important;&#13;
+  border-color: #3730A3 !important;&#13;
+  color: #3730A3 !important;&#13;
+}&#13;
+&#13;
+@media (max-width: 1180px) {&#13;
+  .sbo-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }&#13;
+  .sbo-workspace { grid-template-columns: 1fr; }&#13;
+}</css>
+        <data_table>sp_instance</data_table>
+        <demo_data/>
+        <description/>
+        <docs/>
+        <field_list/>
+        <has_preview>true</has_preview>
+        <id>safebite_ops_command</id>
+        <internal>false</internal>
+        <link><![CDATA[function link(scope, element, attrs, controller) {
+  
+}]]></link>
+        <name>SafeBite Officer Command Center</name>
+        <option_schema/>
+        <public>false</public>
+        <roles>x_2352569_safebite.admin</roles>
+        <script><![CDATA[(function() {
+  var adminSvc = null;
+  try {
+    adminSvc = (typeof SafeBiteAdminService !== 'undefined')
+      ? new SafeBiteAdminService()
+      : new x_2352569_safebite.SafeBiteAdminService();
+  } catch (e) {
+    data.authorized = false;
+    data.debugError = 'SafeBiteAdminService error: ' + e.message;
+    gs.error('safebite_ops_command: ' + e.message);
+    return;
+  }
+
+  data.authorized = adminSvc.isAuthorizedOfficer();
+  data.officerName = gs.getUserDisplayName() || 'Food Safety Officer';
+  data.isAdmin = gs.hasRole('admin') || gs.hasRole('x_2352569_safebite.admin');
+
+  if (!data.authorized) {
+    return;
+  }
+
+  data.mapboxToken = String(gs.getProperty('x_2352569_safebite.mapbox_token', '') || '').trim();
+
+  function loadSnapshot(filters) {
+    var kpiRes = adminSvc.getDashboardKPIs();
+    var mapRes = adminSvc.getComplaintsGeoJSON(filters || { state: 'open' });
+    data.kpis = (kpiRes && kpiRes.ok) ? kpiRes.kpis : {};
+    data.geojson = (mapRes && mapRes.ok) ? mapRes.geojson : { type: 'FeatureCollection', features: [] };
+    data.queue = (mapRes && mapRes.ok) ? mapRes.queue : [];
+    data.lastSynced = new GlideDateTime().getDisplayValue();
+  }
+
+  if (!input || !input.action) {
+    loadSnapshot({ state: 'open' });
+    return;
+  }
+
+  if (input.action === 'refresh') {
+    loadSnapshot(input.filters || { state: 'open' });
+    return;
+  }
+
+  if (input.action === 'acknowledge') {
+    data.actionRes = adminSvc.acknowledgeComplaint(input.sys_id);
+    loadSnapshot(input.filters || { state: 'open' });
+    return;
+  }
+
+  if (input.action === 'update_status') {
+    data.actionRes = adminSvc.updateComplaintStatus(input.sys_id, input.state, input.notes);
+    loadSnapshot(input.filters || { state: 'open' });
+    return;
+  }
+
+  if (input.action === 'escalate') {
+    data.actionRes = adminSvc.escalateManually(input.sys_id, input.reason);
+    loadSnapshot(input.filters || { state: 'open' });
+    return;
+  }
+})();]]></script>
+        <servicenow>false</servicenow>
+        <sys_class_name>sp_widget</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-20 08:43:13</sys_created_on>
+        <sys_id>335f6b49c311135000c4d8ec050131b7</sys_id>
+        <sys_mod_count>17</sys_mod_count>
+        <sys_name>SafeBite Officer Command Center</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sp_widget_335f6b49c311135000c4d8ec050131b7</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-20 16:57:02</sys_updated_on>
+        <template><![CDATA[<div class="sbo-shell">
+  <!-- Unauthorized Guard -->
+  <div class="sbo-unauth" ng-if="!data.authorized">
+    <h2>Officer Access Required</h2>
+    <p>This command center is restricted to authorized Food Safety Officers (FSO / DFSO) and SafeBite Administrators.</p>
+    <a href="/safebite" class="sbo-btn sbo-btn-primary">Return to Consumer Portal</a>
+  </div>
+
+  <!-- Authorized Command Center -->
+  <div ng-if="data.authorized">
+    <!-- Top Command Bar -->
+    <header class="sbo-topbar">
+      <div class="sbo-brand">
+        <span class="sbo-live-dot"></span>
+        <div>
+          <h1 class="sbo-title">SafeBite Officer Command Center</h1>
+          <div class="sbo-sub">
+            {{data.officerName}} • <strong>{{data.isAdmin ? 'DFSO / State Admin Scope' : 'Jurisdiction FSO Scope'}}</strong>
+            <span ng-if="c.lastSynced"> • Synced {{c.lastSynced}}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sbo-top-actions">
+        <label class="sbo-auto-toggle">
+          <input type="checkbox" ng-model="c.autoRefresh" ng-change="c.toggleAutoRefresh()">
+          <span>Live 30s Sync</span>
+        </label>
+        <button type="button" class="sbo-btn sbo-btn-ghost" ng-click="c.refreshData()" ng-disabled="c.loading">
+          {{c.loading ? 'Refreshing...' : '↻ Refresh'}}
+        </button>
+        <a href="/safebite" class="sbo-btn sbo-btn-ghost">Consumer Portal ↗</a>
+      </div>
+    </header>
+
+    <!-- Executive KPI Strip -->
+    <section class="sbo-kpi-grid">
+      <div class="sbo-kpi-card" ng-class="{'is-alert': c.kpis.activeP1 > 0}" ng-click="c.quickFilter('1', 'open')">
+        <div class="sbo-kpi-label">Active P1 Critical</div>
+        <div class="sbo-kpi-val is-red">{{c.kpis.activeP1 || 0}}</div>
+        <div class="sbo-kpi-hint">10-min Acknowledge SLA</div>
+      </div>
+
+      <div class="sbo-kpi-card" ng-class="{'is-warn': c.kpis.slaBreached > 0}" ng-click="c.quickFilter('all', 'escalated')">
+        <div class="sbo-kpi-label">SLA Breached / Escalated</div>
+        <div class="sbo-kpi-val is-amber">{{c.kpis.slaBreached || 0}}</div>
+        <div class="sbo-kpi-hint">Requires immediate action</div>
+      </div>
+
+      <div class="sbo-kpi-card" ng-click="c.quickFilter('all', 'open')">
+        <div class="sbo-kpi-label">Open Queue</div>
+        <div class="sbo-kpi-val">{{c.kpis.openTotal || 0}}</div>
+        <div class="sbo-kpi-hint">Active field investigations</div>
+      </div>
+
+      <div class="sbo-kpi-card">
+        <div class="sbo-kpi-label">Avg. Acknowledge Time</div>
+        <div class="sbo-kpi-val is-blue">{{c.kpis.avgAckMinutes || 0}}<span> min</span></div>
+        <div class="sbo-kpi-hint">Last 7 days</div>
+      </div>
+
+      <div class="sbo-kpi-card">
+        <div class="sbo-kpi-label">Active Hotspot Clusters</div>
+        <div class="sbo-kpi-val">{{c.kpis.activeClusters || 0}}</div>
+        <div class="sbo-kpi-hint">Haversine grouped zones</div>
+      </div>
+
+      <div class="sbo-kpi-card">
+        <div class="sbo-kpi-label">Resolved Today</div>
+        <div class="sbo-kpi-val is-green">{{c.kpis.resolvedToday || 0}}</div>
+        <div class="sbo-kpi-hint">Closed in last 24h</div>
+      </div>
+    </section>
+
+    <!-- Filter Bar -->
+    <section class="sbo-filter-bar">
+      <div class="sbo-filter-group">
+        <label>Priority</label>
+        <select ng-model="c.filters.priority" ng-change="c.refreshData()">
+          <option value="all">All Priorities</option>
+          <option value="1">P1 – Critical</option>
+          <option value="2">P2 – High</option>
+          <option value="3">P3 – Moderate</option>
+        </select>
+      </div>
+
+      <div class="sbo-filter-group">
+        <label>Status</label>
+        <select ng-model="c.filters.state" ng-change="c.refreshData()">
+          <option value="open">All Open</option>
+          <option value="escalated">Escalated Only</option>
+          <option value="new">New (Unacknowledged)</option>
+          <option value="work_in_progress">Work in Progress</option>
+          <option value="on_hold">On Hold</option>
+          <option value="completed">Completed</option>
+        </select>
+      </div>
+
+      <div class="sbo-filter-group">
+        <label>Window</label>
+        <select ng-model="c.filters.days" ng-change="c.refreshData()">
+          <option value="0">All Time</option>
+          <option value="1">Last 24 Hours</option>
+          <option value="7">Last 7 Days</option>
+          <option value="30">Last 30 Days</option>
+        </select>
+      </div>
+
+      <div class="sbo-filter-search">
+        <input type="text" ng-model="c.searchText" placeholder="Filter by ID, vendor, city, or FSSAI...">
+      </div>
+
+      <div class="sbo-legend">
+        <span><i class="sbo-dot is-p1"></i> P1 Critical</span>
+        <span><i class="sbo-dot is-p2"></i> P2 High</span>
+        <span><i class="sbo-dot is-p3"></i> P3 Moderate</span>
+      </div>
+    </section>
+
+    <!-- Toast Feedback -->
+    <div class="sbo-toast" ng-if="c.toastMsg" ng-class="{'is-err': c.toastErr}">
+      {{c.toastMsg}}
+    </div>
+
+    <!-- Split Workspace: Live Mapbox Map + SLA Triage Queue -->
+    <section class="sbo-workspace">
+      <!-- Map Pane -->
+      <div class="sbo-map-card">
+        <div class="sbo-map-head">
+          <strong>Live Complaint Geo-Map ({{c.mappedCount}} plotted)</strong>
+          <button type="button" class="sbo-btn-sm" ng-click="c.fitMapBounds()">Fit All Pins</button>
+        </div>
+
+        <div id="sbo-mapbox-container" class="sbo-map-canvas" ng-show="data.mapboxToken && !c.mapError"></div>
+
+        <div class="sbo-map-fallback" ng-if="!data.mapboxToken || c.mapError">
+          <strong>Mapbox Interactive Map Unavailable</strong>
+          <p ng-if="!data.mapboxToken">Set your public <code>pk.*</code> token in <code>x_2352569_safebite.mapbox_token</code> to enable live geospatial plotting.</p>
+          <p ng-if="c.mapError">{{c.mapError}}</p>
+        </div>
+      </div>
+
+      <!-- Prioritized SLA Queue -->
+      <aside class="sbo-queue-card">
+        <div class="sbo-queue-head">
+          <strong>SLA Triage Queue ({{(c.queue | filter:c.searchText).length}})</strong>
+          <span class="sbo-queue-sub">Sorted: Escalated → Priority → SLA Due</span>
+        </div>
+
+        <div class="sbo-queue-list">
+          <div class="sbo-q-item"
+               ng-repeat="item in c.queue | filter:c.searchText track by item.sys_id"
+               ng-class="{'is-selected': c.selected && c.selected.sys_id === item.sys_id, 'is-escalated': item.escalated}"
+               ng-click="c.selectComplaint(item)">
+
+            <div class="sbo-q-top">
+              <div class="sbo-q-badges">
+                <span class="sbo-pill" ng-class="'is-p' + item.priority">P{{item.priority}}</span>
+                <span class="sbo-id">{{item.number}}</span>
+                <span class="sbo-esc-tag" ng-if="item.escalated">ESC L{{item.escalation_level}}</span>
+              </div>
+              <span class="sbo-sla-pill" ng-class="c.getSlaClass(item)">
+                {{c.formatSla(item)}}
+              </span>
+            </div>
+
+            <div class="sbo-q-vendor">{{item.vendor}}</div>
+            <div class="sbo-q-desc">{{item.short_description || item.description}}</div>
+
+            <div class="sbo-q-foot">
+              <span>{{item.city || 'GPS Tagged'}} • {{item.state_label}}</span>
+              <button type="button"
+                      class="sbo-ack-btn"
+                      ng-if="item.state === 'new' || item.state === 'assess'"
+                      ng-click="c.acknowledge(item, $event)"
+                      ng-disabled="c.busyId === item.sys_id">
+                {{c.busyId === item.sys_id ? '...' : '✓ Acknowledge'}}
+              </button>
+            </div>
+          </div>
+
+          <div class="sbo-empty" ng-if="(c.queue | filter:c.searchText).length === 0">
+            No complaints match the current filters.
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- Slide-Over Case Drawer -->
+    <div class="sbo-drawer-backdrop" ng-if="c.selected" ng-click="c.closeDrawer()"></div>
+    <aside class="sbo-drawer" ng-if="c.selected">
+      <div class="sbo-drawer-head">
+        <div>
+          <div class="sbo-q-badges">
+            <span class="sbo-pill" ng-class="'is-p' + c.selected.priority">P{{c.selected.priority}} {{c.selected.priority_label}}</span>
+            <span class="sbo-id">{{c.selected.number}}</span>
+            <span class="sbo-esc-tag" ng-if="c.selected.escalated">Escalated L{{c.selected.escalation_level}}</span>
+          </div>
+          <h2 class="sbo-drawer-title">{{c.selected.vendor}}</h2>
+        </div>
+        <button type="button" class="sbo-close-btn" ng-click="c.closeDrawer()">✕</button>
+      </div>
+
+      <div class="sbo-drawer-body">
+        <!-- Live SLA Banner -->
+        <div class="sbo-sla-banner" ng-class="c.getSlaClass(c.selected)">
+          <div>
+            <strong>Acknowledge SLA Status</strong>
+            <div class="sbo-sla-sub">Assigned: {{c.selected.assigned_official_name || 'Unassigned'}}</div>
+          </div>
+          <span class="sbo-sla-big">{{c.formatSla(c.selected)}}</span>
+        </div>
+
+        <!-- Evidence Photo + AI Status -->
+        <div class="sbo-evidence-box" ng-if="c.selected.evidence_photo">
+          <div class="sbo-ev-head">
+            <strong>Live Camera Evidence</strong>
+            <span class="sbo-ai-pill" ng-class="'is-' + (c.selected.ai_image_status || 'valid')">
+              AI: {{c.selected.ai_image_status || 'captured'}}
+            </span>
+          </div>
+          <img ng-src="{{c.selected.evidence_photo}}" alt="Evidence" class="sbo-ev-img">
+        </div>
+
+        <!-- Core Case Metadata -->
+        <div class="sbo-meta-grid">
+          <div><label>City / Zone</label><span>{{c.selected.city || 'N/A'}}</span></div>
+          <div><label>FSSAI License</label><span>{{c.selected.fssai_license || 'Not Provided'}}</span></div>
+          <div><label>Category</label><span>{{c.selected.category || 'Food Safety'}}</span></div>
+          <div><label>Submitted</label><span>{{c.selected.created_on}}</span></div>
+        </div>
+
+        <div class="sbo-section">
+          <label>Citizen Observation</label>
+          <p>{{c.selected.description || c.selected.short_description}}</p>
+        </div>
+
+        <div class="sbo-section" ng-if="c.selected.ai_triage_notes">
+          <label>Automated Triage &amp; Audit Notes</label>
+          <div class="sbo-triage-box">{{c.selected.ai_triage_notes}}</div>
+        </div>
+
+        <!-- Officer Action Controls -->
+        <div class="sbo-action-panel">
+          <label>Officer Remarks / Field Findings</label>
+          <textarea rows="3" ng-model="c.actionNotes" placeholder="Enter inspection findings, hold reason, or escalation justification..."></textarea>
+
+          <div class="sbo-action-btns">
+            <button type="button"
+                    class="sbo-btn sbo-btn-primary"
+                    ng-if="c.selected.state === 'new' || c.selected.state === 'assess'"
+                    ng-click="c.acknowledge(c.selected)"
+                    ng-disabled="c.busyId === c.selected.sys_id">
+              ✓ Acknowledge &amp; Stop SLA
+            </button>
+
+            <a class="sbo-btn sbo-btn-ghost"
+               ng-href="{{c.getDirectionsUrl(c.selected)}}"
+               target="_blank"
+               rel="noopener noreferrer">
+              Get Directions ↗
+            </a>
+
+            <button type="button"
+                    class="sbo-btn sbo-btn-success"
+                    ng-if="c.selected.state !== 'completed'"
+                    ng-click="c.updateStatus(c.selected, 'completed')"
+                    ng-disabled="c.busyId === c.selected.sys_id">
+              Mark Resolved
+            </button>
+
+            <button type="button"
+                    class="sbo-btn sbo-btn-ghost"
+                    ng-if="c.selected.state !== 'on_hold' && c.selected.state !== 'completed'"
+                    ng-click="c.updateStatus(c.selected, 'on_hold')"
+                    ng-disabled="c.busyId === c.selected.sys_id">
+              Put On Hold
+            </button>
+
+            <button type="button"
+                    class="sbo-btn sbo-btn-danger"
+                    ng-if="c.selected.escalation_level < 3 && c.selected.state !== 'completed'"
+                    ng-click="c.escalate(c.selected)"
+                    ng-disabled="c.busyId === c.selected.sys_id">
+              ↑ Escalate to DFSO
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>]]></template>
+    </sp_widget>
+</record_update>

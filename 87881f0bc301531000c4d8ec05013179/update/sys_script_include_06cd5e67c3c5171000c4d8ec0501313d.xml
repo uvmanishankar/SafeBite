@@ -19,7 +19,7 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     /* =========================
-     *  OTP (Sandbox / Demo Mode)
+     * OTP (Sandbox / Demo Mode)
      * ========================= */
     _getOtpSecret: function() {
         return String(gs.getProperty('x_2352569_safebite.otp_secret', 'safebite-sandbox-secret') || '').trim();
@@ -54,7 +54,6 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     _generateSecureCode: function() {
-        // Scoped-safe secure random (Packages.* is blocked in scoped apps)
         var code = '';
         for (var i = 0; i < 6; i++) {
             code += String(GlideSecureRandomUtil.getSecureRandomIntBound(10));
@@ -63,7 +62,6 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     _generateSalt: function() {
-        // Scoped-safe salt (GlideGuid is blocked in scoped apps)
         return String(GlideSecureRandomUtil.getSecureRandomString(32));
     },
 
@@ -85,7 +83,7 @@ SafeBiteComplaintEngine.prototype = {
 
         var userId = gs.getUserID();
         var windowStart = new GlideDateTime();
-        windowStart.addSeconds(-600); // 10 minutes
+        windowStart.addSeconds(-600);
 
         var userCount = new GlideAggregate(this.TBL_OTP);
         userCount.addQuery('sys_created_by', gs.getUserName());
@@ -112,7 +110,7 @@ SafeBiteComplaintEngine.prototype = {
         var hash = this._hashOtp(code, salt, secret);
 
         var expiresAt = new GlideDateTime();
-        expiresAt.addSeconds(300); // 5 minutes
+        expiresAt.addSeconds(300);
 
         var otpGr = new GlideRecord(this.TBL_OTP);
         otpGr.initialize();
@@ -233,7 +231,7 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     /* =========================
-     *  MESSAGING & ACCESS
+     * MESSAGING & ACCESS
      * ========================= */
     appendMessage: function(caseGr, role, senderName, messageText) {
         if (!caseGr || !caseGr.isValidRecord()) return;
@@ -259,7 +257,7 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     /* =========================
-     *  JURISDICTION ROUTING
+     * JURISDICTION ROUTING
      * ========================= */
     _haversineKm: function(lat1, lon1, lat2, lon2) {
         var R = 6371.0;
@@ -332,7 +330,7 @@ SafeBiteComplaintEngine.prototype = {
     },
 
     /* =========================
-     *  OFFICER INSPECTION
+     * OFFICER INSPECTION
      * ========================= */
     recordOfficerInspection: function(caseGr, outcome, checklist, notes, attachmentId) {
         if (!caseGr || !caseGr.isValidRecord()) return false;
@@ -365,19 +363,173 @@ SafeBiteComplaintEngine.prototype = {
         return true;
     },
 
+    /* =========================
+     * AI PHOTO GATE & PRIORITY TRIAGE (ADDITIVE)
+     * ========================= */
+  validateComplaintImage: function(base64Image, mimeType, description) {
+        var apiKey = gs.getProperty('x_2352569_safebite.groq_api_key_secure', '') ||
+                     gs.getProperty('x_2352569_safebite.groq_api_key', '');
+        if (!apiKey) {
+            return { status: 'needs_manual_review', reason: 'AI key not configured', extracted_fssai: '', detected_subject: '' };
+        }
+
+        var cleanB64 = (base64Image || '').replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+        var safeMime = mimeType || 'image/jpeg';
+        var prompt =
+            'You are a strict food safety evidence validator for Indian FSSAI complaints. ' +
+            'Inspect this image and return ONLY valid JSON with keys: ' +
+            '{"status":"valid|invalid|needs_manual_review","detected_subject":"short phrase","reason":"short user message","extracted_fssai":"14-digit number or empty string"}. ' +
+            'Rules: "valid" ONLY if image shows food, meat/produce, food packaging, label, kitchen, or food vendor/shopfront. ' +
+            '"invalid" if selfie/face, meme, screenshot, blank/dark frame, text-only document, or unrelated object. ' +
+            '"needs_manual_review" if too blurry/dim to be certain. Complaint context: ' + (description || 'Food safety issue');
+
+        try {
+            var rm = new sn_ws.RESTMessageV2();
+            rm.setEndpoint('https://api.groq.com/openai/v1/chat/completions');
+            rm.setHttpMethod('POST');
+            rm.setRequestHeader('Authorization', 'Bearer ' + apiKey);
+            rm.setRequestHeader('Content-Type', 'application/json');
+            rm.setHttpTimeout(15000);
+            rm.setRequestBody(JSON.stringify({
+                model: 'qwen/qwen3.8-27b',
+                temperature: 0.1,
+                max_tokens: 400,
+                response_format: { type: 'json_object' },
+                messages: [{
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: prompt },
+                        { type: 'image_url', image_url: { url: 'data:' + safeMime + ';base64,' + cleanB64 } }
+                    ]
+                }]
+            }));
+
+            var res = rm.execute();
+            var code = res.getStatusCode();
+            if (code !== 200) {
+                gs.warn('SafeBiteComplaintEngine.validateComplaintImage HTTP ' + code + ': ' + res.getBody());
+                return { status: 'needs_manual_review', reason: 'AI validation unavailable (HTTP ' + code + '); flagged for officer review.', extracted_fssai: '', detected_subject: '' };
+            }
+            var body = JSON.parse(res.getBody());
+            var content = String(body.choices[0].message.content || '')
+                .replace(/<think>[\s\S]*?<\/think>/gi, '')
+                .replace(/```json|```/gi, '')
+                .trim();
+            var parsed = JSON.parse(content);
+            var st = parsed.status;
+            if (st !== 'valid' && st !== 'invalid' && st !== 'needs_manual_review') st = 'needs_manual_review';
+            return {
+                status: st,
+                detected_subject: parsed.detected_subject || '',
+                reason: parsed.reason || '',
+                extracted_fssai: (parsed.extracted_fssai || '').replace(/\D/g, '').slice(0, 14)
+            };
+        } catch (e) {
+            gs.warn('SafeBiteComplaintEngine.validateComplaintImage error: ' + e.message);
+            return { status: 'needs_manual_review', reason: 'Validation timed out; flagged for officer review.', extracted_fssai: '', detected_subject: '' };
+        }
+    },
+
+    classifyPriority: function(description, shortDescription) {
+        var text = ((shortDescription || '') + ' ' + (description || '')).toLowerCase();
+
+        var p1Terms = [
+            'food poisoning', 'hospitalized', 'hospitalised', 'vomiting', 'diarrhea', 'diarrhoea',
+            'outbreak', 'rotten meat', 'rotten chicken', 'rotten fish', 'maggots', 'worms',
+            'dead insect', 'cockroach', 'rat', 'lizard', 'chemical smell', 'severe illness', 'unconscious'
+        ];
+        for (var i = 0; i < p1Terms.length; i++) {
+            if (text.indexOf(p1Terms[i]) > -1) {
+                return { priority: '1', reason: 'Critical keyword match: "' + p1Terms[i] + '"' };
+            }
+        }
+
+        var p2Terms = [
+            'foul smell', 'bad smell', 'bad odor', 'stinking', 'spoiled', 'rotten',
+            'stale non-veg', 'stale meat', 'stale chicken', 'fungus', 'mold', 'mould',
+            'adulterated', 'adulteration', 'unhygienic', 'dirty kitchen', 'expired milk', 'expired meat'
+        ];
+        for (var j = 0; j < p2Terms.length; j++) {
+            if (text.indexOf(p2Terms[j]) > -1) {
+                return { priority: '2', reason: 'High-severity keyword match: "' + p2Terms[j] + '"' };
+            }
+        }
+
+        var apiKey = gs.getProperty('x_2352569_safebite.groq_api_key_secure', '') ||
+                     gs.getProperty('x_2352569_safebite.groq_api_key', '');
+        if (apiKey && text.trim().length > 10) {
+            try {
+                var rm = new sn_ws.RESTMessageV2();
+                rm.setEndpoint('https://api.groq.com/openai/v1/chat/completions');
+                rm.setHttpMethod('POST');
+                rm.setRequestHeader('Authorization', 'Bearer ' + apiKey);
+                rm.setRequestHeader('Content-Type', 'application/json');
+                rm.setHttpTimeout(8000);
+                rm.setRequestBody(JSON.stringify({
+                    model: 'openai/gpt-oss-20b',
+                    temperature: 0,
+                    max_tokens: 150,
+                    response_format: { type: 'json_object' },
+                    messages: [
+                        {
+                            role: 'system',
+                            content: 'Classify Indian food safety complaint urgency. Return ONLY JSON: {"priority":"1"|"2"|"3","reason":"short reason"}. ' +
+                                     '1=Critical (illness, poisoning, rotten meat, pests, outbreak), 2=High (foul smell, spoiled food, adulteration, unhygienic non-veg), 3=Moderate (expired pack, labeling, packaging, minor quality).'
+                        },
+                        { role: 'user', content: text }
+                    ]
+                }));
+                var res = rm.execute();
+                if (res.getStatusCode() === 200) {
+                    var content = String(JSON.parse(res.getBody()).choices[0].message.content || '')
+                        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+                        .replace(/```json|```/gi, '')
+                        .trim();
+                    var parsed = JSON.parse(content);
+                    if (parsed.priority === '1' || parsed.priority === '2' || parsed.priority === '3') {
+                        return { priority: parsed.priority, reason: 'AI triage: ' + (parsed.reason || 'Assessed severity') };
+                    }
+                } else {
+                    gs.warn('SafeBiteComplaintEngine.classifyPriority HTTP ' + res.getStatusCode() + ': ' + res.getBody());
+                }
+            } catch (e) {
+                gs.warn('SafeBiteComplaintEngine.classifyPriority AI fallback failed: ' + e.message);
+            }
+        }
+
+        return { priority: '3', reason: 'Default triage (Moderate)' };
+    },
+
+    computeSlaTargets: function(priority) {
+        var ackMinutes = { '1': 10, '2': 30, '3': 120 };
+        var resHours   = { '1': 2,  '2': 6,  '3': 24 };
+        var p = (priority === '1' || priority === '2') ? priority : '3';
+
+        var ackDue = new GlideDateTime();
+        ackDue.addSeconds(ackMinutes[p] * 60);
+
+        var resDue = new GlideDateTime();
+        resDue.addSeconds(resHours[p] * 3600);
+
+        return {
+            sla_due: ackDue.getValue(),
+            resolution_sla_due: resDue.getValue()
+        };
+    },
+
     type: 'SafeBiteComplaintEngine'
 };]]></script>
         <sys_class_name>sys_script_include</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-15 10:55:24</sys_created_on>
         <sys_id>06cd5e67c3c5171000c4d8ec0501313d</sys_id>
-        <sys_mod_count>5</sys_mod_count>
+        <sys_mod_count>7</sys_mod_count>
         <sys_name>SafeBiteComplaintEngine</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy>read</sys_policy>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sys_script_include_06cd5e67c3c5171000c4d8ec0501313d</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-17 14:32:07</sys_updated_on>
+        <sys_updated_on>2026-12-20 08:29:30</sys_updated_on>
     </sys_script_include>
 </record_update>

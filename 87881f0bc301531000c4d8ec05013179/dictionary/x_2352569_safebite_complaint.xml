@@ -11,24 +11,31 @@
         <element label="Longitude" max_length="15" name="longitude" type="decimal"/>
         <element label="Keywords" max_length="500" name="keywords" type="string"/>
         <element label="Photo SHA-256" max_length="64" name="photo_sha256" type="string"/>
+        <element choice="3" label="AI Image Status" max_length="40" name="ai_image_status" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="needs_manual_review" sequence="1" value="needs_manual_review"/>
+                <element inactive_on_update="false" label="valid" sequence="0" value="valid"/>
+                <element inactive_on_update="false" label="invalid" sequence="2" value="invalid"/>
+            </choice>
+        </element>
         <element label="Device Fingerprint" max_length="120" name="device_fingerprint" type="string"/>
         <element choice="3" default="submitted" label="Verification Stage" max_length="40" name="verification_stage" type="choice">
             <choice>
-                <element inactive_on_update="false" label="Closed - Unsubstantiated" sequence="4" value="unsubstantiated"/>
-                <element inactive_on_update="false" label="3. Officer Inspecting" sequence="2" value="authority_inspecting"/>
                 <element inactive_on_update="false" label="4. Violation Confirmed" sequence="3" value="violation_confirmed"/>
-                <element inactive_on_update="false" label="1. Complaint Submitted" sequence="0" value="submitted"/>
+                <element inactive_on_update="false" label="3. Officer Inspecting" sequence="2" value="authority_inspecting"/>
                 <element inactive_on_update="false" label="Closed - Fabricated Alert" sequence="5" value="fabricated"/>
                 <element inactive_on_update="false" label="2. Digitally Verified" sequence="1" value="digitally_verified"/>
+                <element inactive_on_update="false" label="Closed - Unsubstantiated" sequence="4" value="unsubstantiated"/>
+                <element inactive_on_update="false" label="1. Complaint Submitted" sequence="0" value="submitted"/>
             </choice>
         </element>
         <element choice="1" label="Inspection Outcome" max_length="40" name="inspection_outcome" type="choice">
             <choice>
+                <element inactive_on_update="false" label="Malicious / Fabricated" sequence="4" value="malicious"/>
+                <element inactive_on_update="false" label="Pending Inspection" sequence="0" value="pending"/>
                 <element inactive_on_update="false" label="Unsubstantiated" sequence="3" value="unsubstantiated"/>
                 <element inactive_on_update="false" label="Inconclusive" sequence="2" value="inconclusive"/>
                 <element inactive_on_update="false" label="Substantiated - Violation Confirmed" sequence="1" value="substantiated"/>
-                <element inactive_on_update="false" label="Pending Inspection" sequence="0" value="pending"/>
-                <element inactive_on_update="false" label="Malicious / Fabricated" sequence="4" value="malicious"/>
             </choice>
         </element>
         <element label="Evidence Photo" max_length="1000000" name="evidence_photo" type="string"/>
@@ -36,6 +43,8 @@
         <element label="Product or Vendor" max_length="150" name="product_or_vendor" type="string"/>
         <element label="Consumer Email" max_length="120" name="consumer_email" type="string"/>
         <element label="Resolution Notes" max_length="4000" name="resolution_notes" type="string"/>
+        <element label="Resolution SLA Due" max_length="40" name="resolution_sla_due" type="glide_date_time"/>
+        <element label="Acknowledge SLA Due" max_length="40" name="sla_due" type="glide_date_time"/>
         <element default="javascript:global.getNextObjNumberPadded();" display="true" label="Number" max_length="40" name="number" read_only="true" read_only_option="instance_configured" type="string"/>
         <element hint="'live_camera' or 'gallery_upload'" label="Capture Source" max_length="40" name="capture_source" type="string"/>
         <element label="Latitude" max_length="15" name="latitude" type="decimal"/>
@@ -47,28 +56,30 @@
         <element choice="1" label="Priority" max_length="40" name="priority" type="choice">
             <choice>
                 <element inactive_on_update="false" label="Moderate" sequence="2" value="3"/>
-                <element inactive_on_update="false" label="Critical" sequence="0" value="1"/>
                 <element inactive_on_update="false" label="High" sequence="1" value="2"/>
+                <element inactive_on_update="false" label="Critical" sequence="0" value="1"/>
             </choice>
         </element>
         <element label="Short Description" max_length="200" name="short_description" type="string"/>
         <element default="0" label="Trust Risk Score" max_length="0" name="trust_risk_score" type="integer"/>
         <element label="Consumer Phone" max_length="30" name="consumer_phone" type="string"/>
+        <element label="Escalated" max_length="40" name="escalated" type="boolean"/>
+        <element label="Acknowledged At" max_length="40" name="acknowledged_at" type="glide_date_time"/>
         <element label="Batch Code" max_length="60" name="batch_code" type="string"/>
         <element choice="3" default="low" label="Trust Risk Level" max_length="40" name="trust_risk_level" type="choice">
             <choice>
+                <element inactive_on_update="false" label="Medium Risk" sequence="1" value="medium"/>
                 <element inactive_on_update="false" label="Low Risk" sequence="0" value="low"/>
                 <element inactive_on_update="false" label="High Risk - Coordinated Flag" sequence="2" value="high"/>
-                <element inactive_on_update="false" label="Medium Risk" sequence="1" value="medium"/>
             </choice>
         </element>
         <element label="Email Verified" max_length="0" name="email_verified" type="boolean"/>
         <element choice="3" default="new" label="State" max_length="40" name="state" type="choice">
             <choice>
-                <element inactive_on_update="false" label="New" sequence="0" value="new"/>
                 <element inactive_on_update="false" label="Work in Progress" sequence="2" value="work_in_progress"/>
                 <element inactive_on_update="false" label="Cancelled" sequence="5" value="cancelled"/>
                 <element inactive_on_update="false" label="Assess" sequence="1" value="assess"/>
+                <element inactive_on_update="false" label="New" sequence="0" value="new"/>
                 <element inactive_on_update="false" label="Completed" sequence="4" value="completed"/>
                 <element inactive_on_update="false" label="On Hold" sequence="3" value="on_hold"/>
             </choice>
@@ -79,13 +90,14 @@
         <element label="Image dHash" max_length="64" name="image_dhash" type="string"/>
         <element choice="1" label="On Hold Reason" max_length="40" name="on_hold_reason" type="choice">
             <choice>
-                <element inactive_on_update="false" label="Awaiting Lab Test Report" sequence="1" value="awaiting_lab"/>
                 <element inactive_on_update="false" label="Scheduled Field Inspection" sequence="2" value="joint_inspection"/>
+                <element inactive_on_update="false" label="Awaiting Lab Test Report" sequence="1" value="awaiting_lab"/>
                 <element inactive_on_update="false" label="Awaiting Consumer Evidence" sequence="0" value="awaiting_consumer"/>
             </choice>
         </element>
         <element label="Mobile Verified" max_length="0" name="mobile_verified" type="boolean"/>
         <element label="Address / Landmark" max_length="250" name="address_landmark" type="string"/>
+        <element label="Escalation Level" max_length="40" name="escalation_level" type="integer"/>
         <index name="index">
             <element name="jurisdiction"/>
         </index>
