@@ -82,92 +82,11 @@ Designed as a clean **3-tab citizen portal** (`/safebite?id=safebite_complaints`
 
 ### End-to-End Complaint Raising & Enforcement Flow
 
-```mermaid
-flowchart TD
-    %% ==========================================
-    %% 1. CITIZEN PORTAL INTAKE
-    %% ==========================================
-    subgraph CLIENT["1. Citizen Service Portal (/safebite?id=safebite_complaints)"]
-        U["Citizen (Signed-In Session)"] --> OTP_UI["Step 1: Mobile OTP (+91)<br/>10-digit verification"]
-        OTP_UI --> FORM_UI["Step 2: 2x2 Intake Form<br/>Full Name, Gmail, Food Category,<br/>Establishment/Product, Optional FSSAI,<br/>Observation (Voice-to-Text)"]
-        FORM_UI --> GPS_UI["Step 3: Capture Live GPS<br/>Browser Lat / Lon"]
-        GPS_UI --> CAM_UI["Step 4: Mandatory Live Camera<br/>1 to 4 photos (JPEG/PNG/WEBP <= 700 KB)<br/>+ Client dHash & Device Fingerprint"]
-    end
-
-    %% ==========================================
-    %% 2. PRE-SUBMIT SERVICES
-    %% ==========================================
-    subgraph PRE["2. Real-Time Pre-Submit Verification"]
-        OTP_UI <-->|"send_otp / verify_otp"| OTP_TBL[("x_2352569_safebite_otp")]
-        GPS_UI -->|"reverse_geocode"| MB_REV["Mapbox Geocoding v6 API"]
-        CAM_UI -->|"validate_image"| GROQ_V["Groq Multimodal Vision AI<br/>(SafeBiteComplaintEngine)"]
-        GROQ_V --> AI_DEC{"AI Photo Verdict"}
-        AI_DEC -->|"invalid"| REJECT_IMG["Block & Prompt Retake"]
-        AI_DEC -->|"valid / needs_manual_review"| SUBMIT["Submit Complaint<br/>(action: create_complaint)"]
-    end
-
-    %% ==========================================
-    %% 3. SERVER-SIDE SECURITY GATE
-    %% ==========================================
-    subgraph GATE["3. Server-Side Validation & Anti-Tampering Gate"]
-        SUBMIT --> AUTH_CHK{"Logged In + Active OTP<br/>(isMobileVerifiedForUser)?"}
-        AUTH_CHK -->|"No"| ERR_RES["Return Error Banner"]
-        AUTH_CHK -->|"Yes"| VAL_CHK["Sanitize & Validate Inputs<br/>- Full Name (2-100 chars)<br/>- Email Regex & Account Match (email_verified)<br/>- FSSAI (digits, max 14)<br/>- Live Camera Base64 & AI Status != invalid"]
-        VAL_CHK --> GPS_VERIFY["Server-Side GPS Re-Verification<br/>Mapbox v6 overrides tampered City & PIN"]
-    end
-
-    %% ==========================================
-    %% 4. PERSISTENCE & BACKEND AUTOMATION
-    %% ==========================================
-    subgraph BACKEND["4. ServiceNow Persistence & Automation (x_2352569_safebite)"]
-        GPS_VERIFY --> INSERT_COMP[("Insert: x_2352569_safebite_complaint<br/>consumer_name, primary evidence_photo,<br/>verified GPS, dHash, fingerprint")]
-        INSERT_COMP --> CONSUME_OTP["consumeOtp()<br/>Prevent OTP Reuse"]
-        INSERT_COMP --> EXTRA_ATT["GlideSysAttachment<br/>Save Photos 2 to 4"]
-        INSERT_COMP --> BR_ROUTE["Business Rule:<br/>Route & Cluster New Complaint"]
-        BR_ROUTE --> TRUST["Trust Engine & Triage<br/>trust_risk_score, coordination_flags,<br/>Officer Assignment & SLA Due"]
-        BR_ROUTE --> PROB_TBL[("Update Hotspot Rollup:<br/>x_2352569_safebite_problem")]
-        INSERT_COMP --> SLA_JOB["Scheduled SLA Monitor<br/>Checks Breaches & Escalations"]
-    end
-
-    %% ==========================================
-    %% 5. NOTIFICATIONS, OPS & PUBLIC MAP
-    %% ==========================================
-    subgraph OPS["5. Notifications, Enforcement & Public Intelligence"]
-        TRUST -->|"Event"| EMAIL_ASSIGN["Official Assignment Alert<br/>(Full https:// Portal Link)"]
-        SLA_JOB -->|"Breach Event"| EMAIL_SLA["DFSO SLA Breach & Escalation Alert"]
-        EMAIL_ASSIGN --> CMD["Officer Command Center<br/>(/safebite?id=safebite_ops_command)"]
-        EMAIL_SLA --> CMD
-        CMD --> INSPECT["canOfficerAct() &<br/>recordOfficerInspection()<br/>Outcomes: pending / substantiated /<br/>inconclusive / unsubstantiated / malicious"]
-        INSPECT -->|"Updates Stage & Status"| INSERT_COMP
-        PROB_TBL --> MAP_TAB["Tab 3: Hotspots & Labs Map<br/>Anonymized DB Hotspots + News +<br/>Mapbox GL JS + NABL/FSSAI Labs"]
-    end
-```
+![End-to-End Complaint Raising & Enforcement Flow](complaint-workflow.png)
 
 ### Secure Verification Tracker & IDOR Protection Flow
 
-```mermaid
-flowchart LR
-    subgraph TRACK_UI["Tab 2: Track Verification"]
-        CHIP["Your Submissions Chips<br/>(Logged-in Owner Only, Max 3)"] --> LOOKUP["lookup_ticket<br/>Normalize ID (strip hyphens)"]
-        MANUAL["Manual Lookup<br/>Complaint ID + Registered Email"] --> LOOKUP
-    end
-
-    subgraph IDOR_GATE["Server Access Guard: canAccessComplaint(gr, suppliedEmail)"]
-        LOOKUP --> REC_FIND{"Record Found?"}
-        REC_FIND -->|"No"| GEN_ERR["Generic Error:<br/>'No matching complaint found...'"]
-        REC_FIND -->|"Yes"| ACCESS_CHK{"data.isOfficial<br/>OR sys_created_by == me<br/>OR email == consumer_email?"}
-        ACCESS_CHK -->|"No"| GEN_ERR
-        ACCESS_CHK -->|"Yes"| SERIALIZE["serializeIncident()<br/>Masks PII (e.g. ab***@gmail.com)"]
-    end
-
-    subgraph REPLY_FLOW["Two-Way Citizen–Officer Thread"]
-        SERIALIZE --> TRACK_VIEW["Render 4-Stage Tracker &<br/>Communication Log"]
-        TRACK_VIEW -->|"State != completed/cancelled"| SEND_REP["consumer_reply<br/>Re-checks canAccessComplaint()"]
-        SEND_REP -->|"Authorized"| APPEND["appendMessage() + Update Record<br/>Event: consumer.replied"]
-        APPEND --> EMAIL_REP["Consumer Follow-Up Reply<br/>Notification to Assigned Officer"]
-        SEND_REP -->|"Rejected"| REP_ERR["Show Error Banner<br/>(Preserve Typed Message)"]
-    end
-```
+![Secure Verification Tracker & IDOR Protection Flow](tracker-security-flow.png)
 
 ### ServiceNow Platform (`x_2352569_safebite`)
 - **Frontend:** Service Portal (`/safebite`), custom responsive AngularJS widgets (`Food Analyzer`, `Testing Guide & AI`, `Safety Alerts`, `safebite_complaints`, `safebite_ops_command`).
