@@ -11,16 +11,16 @@
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-17 04:06:18</sys_created_on>
         <sys_id>5c8641497baa4ac3ab125fd4a92c63e0</sys_id>
-        <sys_mod_count>2</sys_mod_count>
+        <sys_mod_count>3</sys_mod_count>
         <sys_name>x_2352569_safebite.default_fso_email</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sys_properties_5c8641497baa4ac3ab125fd4a92c63e0</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-20 17:29:46</sys_updated_on>
+        <sys_updated_on>2026-12-22 04:39:46</sys_updated_on>
         <type>string</type>
-        <value>konnectfest.servicenow@gmail.com</value>
+        <value>fso.foodsafety.india@gmail.com</value>
         <write_roles>x_2352569_safebite.admin</write_roles>
     </sys_properties>
     <sys_translated_text action="delete_multiple" query="documentkey=5c8641497baa4ac3ab125fd4a92c63e0"/>
