@@ -543,6 +543,7 @@
 
     c.form = {
         consumerPhone: '',
+        consumerName: (c.data && c.data.currentUserName && c.data.currentUserName !== 'Guest') ? c.data.currentUserName : '',
         consumerEmail: (c.data && c.data.currentUserEmail) || '',
         category: 'Restaurant / Hotel Food',
         productOrVendor: '',
@@ -969,6 +970,12 @@
             c.formError = 'Please capture a valid food safety photo before submitting.';
             return;
         }
+        var nameText = String(c.form.consumerName || '').trim();
+        if (!nameText || nameText.length < 2) {
+            c.formError = 'Please enter your full name.';
+            return;
+        }
+        c.form.consumerName = nameText;
         if (!c.form.consumerEmail || c.form.consumerEmail.indexOf('@') === -1) {
             c.formError = 'Please enter a valid Gmail / email address.';
             return;
@@ -1015,22 +1022,33 @@
         c.voiceStatus = '';
     };
 
+    c.trackEmail = c.trackEmail || '';
+    c.verifiedTrackEmail = '';
+
     c.openTrackTicket = function(num) {
         c.tab = 'track';
         c.trackNumber = num;
+        c.trackEmail = '';
         c.lookupTicket();
     };
 
     c.lookupTicket = function() {
         if (!c.trackNumber) return;
         c.trackError = '';
-        c.server.get({ action: 'lookup_ticket', number: c.trackNumber }).then(function(res) {
+        var emailToSend = String(c.trackEmail || '').trim().toLowerCase();
+        c.server.get({
+            action: 'lookup_ticket',
+            number: c.trackNumber,
+            email: emailToSend
+        }).then(function(res) {
             if (res.data && res.data.error) {
                 c.trackError = res.data.error;
                 c.trackedIncident = null;
+                c.verifiedTrackEmail = '';
                 return;
             }
             c.trackedIncident = res.data.incident;
+            c.verifiedTrackEmail = emailToSend;
         }, function() {
             c.trackError = 'Unable to retrieve complaint details.';
         });
@@ -1038,15 +1056,23 @@
 
     c.sendReply = function() {
         if (!c.consumerReply || !c.trackedIncident) return;
+        c.trackError = '';
         c.server.get({
             action: 'consumer_reply',
             number: c.trackedIncident.number,
+            email: c.verifiedTrackEmail || String(c.trackEmail || '').trim().toLowerCase(),
             message: c.consumerReply
         }).then(function(res) {
+            if (res.data && res.data.error) {
+                c.trackError = res.data.error;
+                return;
+            }
             c.consumerReply = '';
             if (res.data && res.data.incident) {
                 c.trackedIncident = res.data.incident;
             }
+        }, function() {
+            c.trackError = 'Unable to send reply. Please try again.';
         });
     };
 
@@ -1822,7 +1848,11 @@
       number: gr.getValue('number') || '',
       category: gr.getValue('category') || '',
       shortDescription: gr.getValue('short_description') || '',
-      consumerEmail: gr.getValue('consumer_email') || '',
+      consumerEmail: (function(e) {
+        var s = String(e || '').trim();
+        var at = s.indexOf('@');
+        return at > 0 ? s.slice(0, Math.min(2, at)) + '***' + s.slice(at) : '';
+      })(gr.getValue('consumer_email')),
       state: gr.getValue('state') || 'new',
       mobileVerified: String(gr.getValue('mobile_verified')) === 'true' || gr.getValue('mobile_verified') == 1,
       verificationStage: gr.getValue('verification_stage') || 'submitted',
@@ -1837,7 +1867,7 @@
     var myGr = new GlideRecord('x_2352569_safebite_complaint');
     myGr.addQuery('sys_created_by', gs.getUserName());
     myGr.orderByDesc('sys_created_on');
-    myGr.setLimit(5);
+    myGr.setLimit(3);
     myGr.query();
     while (myGr.next()) {
       data.myTickets.push({
@@ -2070,11 +2100,15 @@
     var accountEmail = String((usr && usr.getEmail) ? (usr.getEmail() || '') : '').trim().toLowerCase();
     var emailVerified = false;
     var emailVal;
-    if (accountEmail && emailRegex.test(accountEmail)) {
+    var typedEmail = String(f.consumerEmail || '').trim().toLowerCase();
+    if (typedEmail && emailRegex.test(typedEmail)) {
+      emailVal = typedEmail;
+      emailVerified = (typedEmail === accountEmail);
+    } else if (accountEmail && emailRegex.test(accountEmail)) {
       emailVal = accountEmail;
       emailVerified = true;
     } else {
-      emailVal = String(f.consumerEmail || '').trim().toLowerCase();
+      emailVal = typedEmail;
     }
 
     var otpChallengeId = engine.isMobileVerifiedForUser(cleanPhone);
@@ -2084,6 +2118,11 @@
     }
     if (!emailRegex.test(emailVal)) {
       data.error = 'Please enter a valid Gmail / email address for official notifications.';
+      return;
+    }
+    var consumerNameVal = String(f.consumerName || '').trim().replace(/\s+/g, ' ').slice(0, 100);
+    if (!consumerNameVal || consumerNameVal.length < 2) {
+      data.error = 'Please enter your full name.';
       return;
     }
     if (f.captureSource !== 'live_camera' || !f.photoDataUrl) {
@@ -2152,7 +2191,7 @@ inc.setValue('longitude', subLon);
     if (fssaiVal) {
       inc.setValue('fssai_license', fssaiVal);
     }
-    inc.setValue('consumer_name', data.currentUserName);
+    inc.setValue('consumer_name', consumerNameVal);
     inc.setValue('consumer_email', emailVal);
     inc.setValue('email_verified', emailVerified);
     inc.setValue('consumer_phone', cleanPhone);
@@ -2198,31 +2237,34 @@ inc.setValue('longitude', subLon);
   }
 
   if (input.action === 'lookup_ticket') {
-    var num = String(input.number || '').trim().toUpperCase();
+    var num = String(input.number || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var lookupEmail = String(input.email || '').trim().toLowerCase();
     var q = new GlideRecord('x_2352569_safebite_complaint');
     q.addQuery('number', num);
     q.setLimit(1);
     q.query();
-    if (num && q.next() && canAccessComplaint(q)) {
+    if (num && q.next() && canAccessComplaint(q, lookupEmail)) {
       data.incident = serializeIncident(q);
     } else {
-      data.error = 'Complaint not found.';
+      data.error = 'No matching complaint found. Check your Complaint ID and registered email.';
     }
     return;
   }
 
   if (input.action === 'consumer_reply') {
-    var tNum = String(input.number || '').trim().toUpperCase();
+    var tNum = String(input.number || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+    var replyEmail = String(input.email || '').trim().toLowerCase();
     var cGr = new GlideRecord('x_2352569_safebite_complaint');
     cGr.addQuery('number', tNum);
     cGr.setLimit(1);
     cGr.query();
-    if (!tNum || !cGr.next() || !canAccessComplaint(cGr)) {
-      data.error = 'Complaint not found.';
+    if (!tNum || !cGr.next() || !canAccessComplaint(cGr, replyEmail)) {
+      data.error = 'No matching complaint found. Check your Complaint ID and registered email.';
       return;
     }
     if (input.message) {
-      engine.appendMessage(cGr, 'consumer', data.currentUserName, String(input.message));
+      var senderLabel = data.isLoggedIn ? data.currentUserName : 'Citizen';
+      engine.appendMessage(cGr, 'consumer', senderLabel, String(input.message));
       cGr.update();
       gs.eventQueue('x_2352569_safebite.consumer.replied', cGr, cGr.getValue('assigned_official_email'), cGr.getValue('number'));
       data.incident = serializeIncident(cGr);
@@ -2253,10 +2295,15 @@ inc.setValue('longitude', subLon);
     }
   }
 
-  function canAccessComplaint(gr) {
+  function canAccessComplaint(gr, suppliedEmail) {
     if (data.isOfficial) return true;
     var me = String(gs.getUserName() || '');
-    return !!(me && me !== 'guest' && String(gr.getValue('sys_created_by') || '') === me);
+    if (me && me !== 'guest' && String(gr.getValue('sys_created_by') || '') === me) {
+      return true;
+    }
+    var storedEmail = String(gr.getValue('consumer_email') || '').trim().toLowerCase();
+    var provided = String(suppliedEmail || '').trim().toLowerCase();
+    return !!(storedEmail && provided && provided === storedEmail);
   }
 })();]]></script>
         <servicenow>false</servicenow>
@@ -2264,14 +2311,14 @@ inc.setValue('longitude', subLon);
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-15 11:03:13</sys_created_on>
         <sys_id>0d1edea7c3c5171000c4d8ec05013149</sys_id>
-        <sys_mod_count>24</sys_mod_count>
+        <sys_mod_count>28</sys_mod_count>
         <sys_name>SafeBite Complaints &amp; Hotspots</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy/>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sp_widget_0d1edea7c3c5171000c4d8ec05013149</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-20 08:05:01</sys_updated_on>
+        <sys_updated_on>2026-12-22 10:17:06</sys_updated_on>
         <template><![CDATA[<div class="sb-page">
   <!-- Centered Header -->
   <div class="sb-hero-split">
@@ -2317,7 +2364,7 @@ inc.setValue('longitude', subLon);
   </div>
 
   <!-- Mode Switcher -->
-  <div class="sb-seg-track" ng-class="{'is-4col': data.isOfficial}">
+  <div class="sb-seg-track">
     <button type="button" class="sb-seg-card" ng-class="{'is-selected': c.tab === 'raise'}" ng-click="c.setTab('raise')">
       <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/>
@@ -2340,14 +2387,6 @@ inc.setValue('longitude', subLon);
       </svg>
       <div class="sb-seg-title">Hotspots &amp; Labs Map</div>
       <div class="sb-seg-hint">Live Area + Labs + FSSAI</div>
-    </button>
-
-    <button type="button" class="sb-seg-card" ng-if="data.isOfficial" ng-class="{'is-selected': c.tab === 'officer'}" ng-click="c.setTab('officer')">
-      <svg class="sb-seg-ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
-      </svg>
-      <div class="sb-seg-title">Officer Workbench</div>
-      <div class="sb-seg-hint">Trust Alerts &amp; On-Site Audit</div>
     </button>
   </div>
 
@@ -2457,6 +2496,11 @@ inc.setValue('longitude', subLon);
       <!-- STEP 2: CONTACT GMAIL, LIVE GPS AUTO-FILL & LIVE CAMERA -->
       <div class="sb-form-grid sb-section-gap">
         <div class="sb-form-group">
+          <label class="sb-lbl">Your Full Name *</label>
+          <input type="text" class="sb-input" ng-model="c.form.consumerName" placeholder="Enter your full name" maxlength="100" autocomplete="name">
+        </div>
+
+        <div class="sb-form-group">
           <label class="sb-lbl">Your Gmail / Email Address (For Official Updates) *</label>
           <input type="email" class="sb-input" ng-model="c.form.consumerEmail" placeholder="yourname@gmail.com">
         </div>
@@ -2472,7 +2516,7 @@ inc.setValue('longitude', subLon);
             <option value="Drinking Water & Beverages">Drinking Water &amp; Beverages</option>
           </select>
         </div>
-<div class="sb-form-group sb-span-2">
+<div class="sb-form-group">
           <label class="sb-lbl">Establishment / Product Name *</label>
           <input type="text" class="sb-input" ng-model="c.form.productOrVendor" placeholder="e.g. Hotel Sri Krishna / Loose Paneer">
         </div>
@@ -2620,9 +2664,12 @@ inc.setValue('longitude', subLon);
       <h2 class="sb-card-heading">Track Complaint Verification Stage</h2>
       <p class="sb-card-desc">SafeBite separates unverified allegations from confirmed violations. Track all four verification stages below.</p>
 
-      <div class="sb-input-row">
-        <div class="sb-field-wrap">
-          <input type="text" class="sb-field" style="padding-left:14px;" ng-model="c.trackNumber" placeholder="Enter Complaint ID (e.g. SBC-0001001)..." ng-keypress="$event.keyCode === 13 && c.lookupTicket()">
+      <div class="sb-input-row" style="flex-wrap:wrap;gap:10px;">
+        <div class="sb-field-wrap" style="flex:1 1 200px;">
+          <input type="text" class="sb-field" style="padding-left:14px;" ng-model="c.trackNumber" placeholder="Complaint ID (e.g. SBC0001001)" ng-keypress="$event.keyCode === 13 && c.lookupTicket()">
+        </div>
+        <div class="sb-field-wrap" style="flex:1 1 240px;">
+          <input type="email" class="sb-field" style="padding-left:14px;" ng-model="c.trackEmail" placeholder="Registered email (if not signed in as owner)" ng-keypress="$event.keyCode === 13 && c.lookupTicket()">
         </div>
         <button type="button" class="sb-primary-btn" ng-click="c.lookupTicket()">Track</button>
       </div>
@@ -2865,71 +2912,7 @@ inc.setValue('longitude', subLon);
   <!-- =========================================================
        TAB 4: FOOD SAFETY OFFICER INSPECTION WORKBENCH
        ========================================================= -->
-  <div ng-if="c.tab === 'officer' && data.isOfficial">
-    <div class="sb-main-card">
-      <h2 class="sb-card-heading">Jurisdiction Officer Inspection Queue</h2>
-      <p class="sb-card-desc">Inspect OTP status, live camera verification, and Trust Engine coordination scores before recording on-site findings.</p>
-
-      <div class="sb-case-list">
-        <div class="sb-case-card" ng-repeat="ic in data.officerQueue track by ic.number">
-          <div class="sb-ticket-hdr">
-            <div>
-              <span class="sb-id-tag">{{ic.number}}</span>
-              <span class="sb-id-tag">{{ic.mobileVerified ? 'OTP Verified' : 'No OTP'}}</span>
-              <span class="sb-risk-pill" ng-class="'is-' + ic.trustRiskLevel">
-                Trust Risk: {{ic.trustRiskLevel | uppercase}} ({{ic.trustRiskScore}}/100)
-              </span>
-              <h3 class="sb-ticket-title">{{ic.productOrVendor}} — {{ic.shortDescription}}</h3>
-              <div class="sb-ticket-meta">Location: {{ic.city}} ({{ic.pinCode}}) • Citizen Gmail: {{ic.consumerEmail}}</div>
-            </div>
-            <button type="button" class="sb-primary-btn" ng-click="c.openInspectionCase(ic)">Inspect Case</button>
-          </div>
-
-          <div class="sb-flag-box" ng-if="ic.flags && ic.flags.length > 0">
-            <strong>Trust Engine Coordination &amp; Evidence Signals:</strong>
-            <ul>
-              <li ng-repeat="fl in ic.flags track by $index">{{fl}}</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="sb-main-card sb-section-gap" ng-if="c.activeCase">
-      <h3 class="sb-card-heading">On-Site Verification Report: {{c.activeCase.number}} ({{c.activeCase.productOrVendor}})</h3>
-      <p class="sb-card-desc">Customer photo is treated strictly as an allegation. Complete the physical inspection checklist below:</p>
-
-      <div class="sb-checklist">
-        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.locationConfirmed"> 1. Confirmed establishment exists at reported location</label>
-        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.issueObserved"> 2. Observed reported food safety issue on-site</label>
-        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.storageChecked"> 3. Inspected food items, storage temperature &amp; hygiene</label>
-        <label class="sb-chk-row"><input type="checkbox" ng-model="c.checklist.sampleTested"> 4. Performed rapid field test / collected lab sample</label>
-      </div>
-
-      <div class="sb-form-grid sb-section-gap">
-        <div class="sb-form-group">
-          <label class="sb-lbl">Official Determination *</label>
-          <select class="sb-input" ng-model="c.inspectionOutcome">
-            <option value="substantiated">Substantiated (Food Safety Violation Confirmed)</option>
-            <option value="inconclusive">Inconclusive (Requires Follow-Up Audit)</option>
-            <option value="unsubstantiated">Unsubstantiated (No Violation Found on Site)</option>
-            <option value="malicious">Malicious / Deliberate Fabrication Confirmed</option>
-          </select>
-        </div>
-
-        <div class="sb-form-group">
-          <label class="sb-lbl">Officer Findings &amp; Action Notes *</label>
-          <input type="text" class="sb-input" ng-model="c.officerNotes" placeholder="e.g. Kitchen inspected; valid FSSAI license & fresh stock verified.">
-        </div>
-      </div>
-
-      <div class="sb-submit-row">
-        <button type="button" class="sb-primary-btn" ng-click="c.submitOfficerReport()" ng-disabled="c.savingInspection">
-          {{c.savingInspection ? 'Updating Verification Dataset...' : 'Submit Official Inspection Report'}}
-        </button>
-      </div>
-    </div>
-  </div>
+  
 </div>]]></template>
     </sp_widget>
 </record_update>

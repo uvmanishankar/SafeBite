@@ -49,7 +49,7 @@
 <table role="presentation" border="0" cellspacing="0" cellpadding="0">
 <tbody>
 <tr>
-<td style="vertical-align: middle; padding-right: 12px;"><img style="display: block; border-radius: 10px; border: 1.5px solid #334155; background-color: #f5efe6;" src="https://YOUR_INSTANCE/YOUR_LOGO_FILENAME" alt="SafeBite" width="40" height="40"></td>
+<td style="vertical-align: middle; padding-right: 12px;"><img style="display: block; border-radius: 10px; border: 1.5px solid #334155; background-color: #f5efe6;" src="https://dev520161.service-now.com/YOUR_LOGO_FILENAME" alt="SafeBite" width="40" height="40"></td>
 <td style="vertical-align: middle;">
 <div style="color: #ffffff; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1;">SafeBite</div>
 <div style="color: #6ee7b7; font-size: 11px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; margin-top: 2px;">Food Safety &amp; AI &bull; Consumer Reply</div>
@@ -93,7 +93,7 @@
 <table role="presentation" border="0" cellspacing="0" cellpadding="0">
 <tbody>
 <tr>
-<td style="background-color: #059669; border-radius: 8px;"><a style="display: inline-block; padding: 11px 20px; color: #ffffff; font-size: 13px; font-weight: bold; text-decoration: none;" href="https://YOUR_INSTANCE/safebite?id=safebite_complaints"> Review Reply in Workbench &rarr; </a></td>
+<td style="background-color: #059669; border-radius: 8px;"><a style="display: inline-block; padding: 11px 20px; color: #ffffff; font-size: 13px; font-weight: bold; text-decoration: none;" href="https://dev520161.service-now.com/safebite?id=safebite_ops_command"> Review Reply in Workbench &rarr; </a></td>
 </tr>
 </tbody>
 </table>
@@ -130,7 +130,7 @@
         <sys_domain>global</sys_domain>
         <sys_domain_path>/</sys_domain_path>
         <sys_id>648b8bc4c3951b1000c4d8ec0501316b</sys_id>
-        <sys_mod_count>1</sys_mod_count>
+        <sys_mod_count>2</sys_mod_count>
         <sys_name>Consumer Follow-Up Reply</sys_name>
         <sys_overrides/>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
@@ -138,7 +138,7 @@
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sysevent_email_action_648b8bc4c3951b1000c4d8ec0501316b</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-17 03:32:51</sys_updated_on>
+        <sys_updated_on>2026-12-22 05:28:39</sys_updated_on>
         <sys_version>2</sys_version>
         <template display_value="Unsubscribe and Preferences">7ed0481f3b0b2200c869c2c703efc487</template>
         <type>email</type>

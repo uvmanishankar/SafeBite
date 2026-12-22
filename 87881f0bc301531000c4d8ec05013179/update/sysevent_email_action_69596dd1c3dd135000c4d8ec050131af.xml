@@ -65,7 +65,7 @@
 </tr>
 </tbody>
 </table>
-<p style="margin: 0;"><a style="display: inline-block; background: #3730A3; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 5px; font-weight: bold; font-size: 13px;" href="/safebite-ops"> Open Officer Command Center </a></p>
+<p style="margin: 0;"><a style="display: inline-block; background: #3730A3; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 5px; font-weight: bold; font-size: 13px;" href="https://dev520161.service-now.com/safebite?id=safebite_ops_command"> Open Officer Command Center </a></p>
 </div>]]></message_html>
         <message_list/>
         <message_text/>
@@ -88,7 +88,7 @@
         <sys_domain>global</sys_domain>
         <sys_domain_path>/</sys_domain_path>
         <sys_id>69596dd1c3dd135000c4d8ec050131af</sys_id>
-        <sys_mod_count>2</sys_mod_count>
+        <sys_mod_count>4</sys_mod_count>
         <sys_name>DFSO SLA Breach &amp; Escalation Alert</sys_name>
         <sys_overrides/>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
@@ -96,7 +96,7 @@
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sysevent_email_action_69596dd1c3dd135000c4d8ec050131af</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-22 04:44:29</sys_updated_on>
+        <sys_updated_on>2026-12-22 05:29:47</sys_updated_on>
         <sys_version>2</sys_version>
         <template display_value="Unsubscribe and Preferences">7ed0481f3b0b2200c869c2c703efc487</template>
         <type>email</type>
