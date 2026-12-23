@@ -344,13 +344,13 @@ SafeBiteComplaintEngine.prototype = {
         };
         var stateMap = {
             'substantiated': 'completed',
-            'inconclusive': 'in_progress',
+            'inconclusive': 'work_in_progress',
             'unsubstantiated': 'completed',
             'malicious': 'cancelled'
         };
 
         caseGr.setValue('verification_stage', stageMap[cleanOutcome] || 'authority_inspecting');
-        caseGr.setValue('state', stateMap[cleanOutcome] || 'in_progress');
+        caseGr.setValue('state', stateMap[cleanOutcome] || 'work_in_progress');
         caseGr.setValue('inspection_outcome', cleanOutcome);
         caseGr.setValue('inspection_notes', String(notes || ''));
         caseGr.work_notes = 'Officer inspection recorded (' + cleanOutcome + '): ' + String(notes || '');
@@ -517,19 +517,182 @@ SafeBiteComplaintEngine.prototype = {
         };
     },
 
+    CLUSTER_RADIUS_KM: 5,
+    STOPWORDS: { the: 1, and: 1, was: 1, were: 1, this: 1, that: 1, with: 1, from: 1, for: 1, are: 1, has: 1, have: 1, had: 1, food: 1, very: 1, there: 1, their: 1, our: 1, not: 1 },
+
+    _keywords: function(text) {
+        var words = String(text || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+        var seen = {}, out = [];
+        for (var i = 0; i < words.length; i++) {
+            var w = words[i];
+            if (w.length >= 3 && !this.STOPWORDS.hasOwnProperty(w) && !seen.hasOwnProperty(w)) {
+                seen[w] = true;
+                out.push(w);
+            }
+        }
+        return out;
+    },
+
+    _shared: function(a, b) {
+        var n = 0;
+        for (var i = 0; i < a.length; i++) {
+            if (b.indexOf(a[i]) > -1) n++;
+        }
+        return n;
+    },
+
+    _hamming: function(a, b) {
+        if (!a || !b || a.length !== b.length) return 64;
+        var dist = 0;
+        for (var i = 0; i < a.length; i++) {
+            var x = parseInt(a.charAt(i), 16) ^ parseInt(b.charAt(i), 16);
+            while (x > 0) { dist += x & 1; x >>= 1; }
+        }
+        return dist;
+    },
+
+    _isNear: function(a, b) {
+        var la1 = parseFloat(a.getValue('latitude')), lo1 = parseFloat(a.getValue('longitude'));
+        var la2 = parseFloat(b.getValue('latitude')), lo2 = parseFloat(b.getValue('longitude'));
+        if (!la1 || !lo1 || !la2 || !lo2) return false;
+        return this._haversineKm(la1, lo1, la2, lo2) <= this.CLUSTER_RADIUS_KM;
+    },
+
+    /* Flags reused photos and shared devices or phone numbers (last 30 days) */
+    evaluateTrustAndCoordination: function(gr) {
+        var me = gs.getUserName();
+        var hash = gr.getValue('image_dhash') || '';
+        var device = gr.getValue('device_fingerprint') || '';
+        var phone = gr.getValue('consumer_phone') || '';
+        var reused = false, sharedDevice = false, sharedPhone = false;
+
+        var old = new GlideRecord(this.TBL_COMPLAINT);
+        old.addQuery('sys_created_on', '>=', gs.daysAgoStart(30));
+        old.query();
+        while (old.next()) {
+            var other = old.getValue('sys_created_by') !== me;
+            if (this._hamming(hash, old.getValue('image_dhash') || '') <= 6) reused = true;
+            if (other && device && old.getValue('device_fingerprint') === device) sharedDevice = true;
+            if (other && phone && old.getValue('consumer_phone') === phone) sharedPhone = true;
+        }
+
+        var score = 0, flags = [];
+        if (reused) { score += 35; flags.push('Photo closely matches an earlier complaint.'); }
+        if (sharedDevice) { score += 30; flags.push('Same device used by more than one account.'); }
+        if (sharedPhone) { score += 35; flags.push('Same mobile number used by more than one account.'); }
+
+        gr.setValue('trust_risk_score', Math.min(score, 100));
+        gr.setValue('trust_risk_level', score >= 55 ? 'high' : (score >= 25 ? 'medium' : 'low'));
+        gr.setValue('coordination_flags', JSON.stringify(flags));
+        gr.setValue('verification_stage', 'digitally_verified');
+    },
+
+    /* PIN match first, then the nearest officer within 35 km */
+    assignJurisdiction: function(gr) {
+        var pin = String(gr.getValue('pin_code') || '');
+        var lat = parseFloat(gr.getValue('latitude')), lon = parseFloat(gr.getValue('longitude'));
+        var bestId = '', bestName = '', bestEmail = '', bestDist = 35;
+
+        var j = new GlideRecord(this.TBL_JURISDICT);
+        j.query();
+        while (j.next()) {
+            var pins = String(j.getValue('pin_codes') || '').split(/[\s,;]+/);
+            var pinHit = pin && pins.indexOf(pin) > -1;
+            var jLat = parseFloat(j.getValue('latitude')), jLon = parseFloat(j.getValue('longitude'));
+            var dist = (lat && lon && jLat && jLon) ? this._haversineKm(lat, lon, jLat, jLon) : 9999;
+            if (pinHit || dist <= bestDist) {
+                bestId = j.getUniqueValue();
+                bestName = j.getValue('official_name');
+                bestEmail = j.getValue('official_email');
+                bestDist = dist;
+                if (pinHit) break;
+            }
+        }
+
+        if (bestId) {
+            gr.setValue('jurisdiction', bestId);
+            gr.setValue('assigned_official_name', bestName);
+            gr.setValue('assigned_official_email', bestEmail);
+        }
+        // No match: the business rule applies the default officer
+    },
+
+    _higherOfficerEmail: function(gr) {
+        var j = new GlideRecord(this.TBL_JURISDICT);
+        var id = gr.getValue('jurisdiction');
+        if (id && j.get(id) && j.getValue('higher_official_email')) {
+            return j.getValue('higher_official_email');
+        }
+        return gr.getValue('assigned_official_email');
+    },
+
+    /* Same category, within 5 km, 2+ shared words, reported by another user */
+    evaluateProblemCluster: function(gr) {
+        var words = this._keywords(gr.getValue('product_or_vendor') + ' ' + gr.getValue('short_description'));
+        gr.setValue('keywords', words.join(','));
+
+        var prb = new GlideRecord(this.TBL_PROBLEM);
+        prb.addQuery('category', gr.getValue('category'));
+        prb.addQuery('state', 'NOT IN', 'completed,cancelled');
+        prb.query();
+        while (prb.next()) {
+            if (this._isNear(gr, prb) && this._shared(words, this._keywords(prb.getValue('keywords'))) >= 2) {
+                gr.setValue('problem', prb.getUniqueValue());
+                prb.setValue('incident_count', (parseInt(prb.getValue('incident_count'), 10) || 1) + 1);
+                prb.update();
+                return prb.getUniqueValue();
+            }
+        }
+
+        var peer = new GlideRecord(this.TBL_COMPLAINT);
+        peer.addQuery('category', gr.getValue('category'));
+        peer.addQuery('sys_created_by', '!=', gs.getUserName());
+        peer.addQuery('state', 'NOT IN', 'completed,cancelled');
+        peer.addNullQuery('problem');
+        peer.query();
+        while (peer.next()) {
+            if (!this._isNear(gr, peer) || this._shared(words, this._keywords(peer.getValue('keywords'))) < 2) continue;
+
+            var p = new GlideRecord(this.TBL_PROBLEM);
+            p.initialize();
+            p.setValue('short_description', gr.getValue('category') + ' concerns in ' + (gr.getValue('city') || gr.getValue('pin_code')));
+            p.setValue('category', gr.getValue('category'));
+            p.setValue('keywords', words.join(','));
+            p.setValue('state', 'assess');
+            p.setValue('hotspot_status', 'reported_concern');
+            p.setValue('priority', '2');
+            p.setValue('incident_count', 2);
+            p.setValue('radius_km', this.CLUSTER_RADIUS_KM);
+            p.setValue('city', gr.getValue('city'));
+            p.setValue('pin_code', gr.getValue('pin_code'));
+            p.setValue('latitude', gr.getValue('latitude'));
+            p.setValue('longitude', gr.getValue('longitude'));
+            p.setValue('jurisdiction', gr.getValue('jurisdiction'));
+            p.setValue('assigned_official_email', this._higherOfficerEmail(gr));
+            var id = p.insert();
+            if (!id) return '';
+
+            peer.setValue('problem', id);
+            peer.update();
+            gr.setValue('problem', id);
+            return id;
+        }
+        return '';
+    },
+
     type: 'SafeBiteComplaintEngine'
 };]]></script>
         <sys_class_name>sys_script_include</sys_class_name>
         <sys_created_by>admin</sys_created_by>
         <sys_created_on>2026-12-15 10:55:24</sys_created_on>
         <sys_id>06cd5e67c3c5171000c4d8ec0501313d</sys_id>
-        <sys_mod_count>8</sys_mod_count>
+        <sys_mod_count>9</sys_mod_count>
         <sys_name>SafeBiteComplaintEngine</sys_name>
         <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
         <sys_policy>read</sys_policy>
         <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
         <sys_update_name>sys_script_include_06cd5e67c3c5171000c4d8ec0501313d</sys_update_name>
         <sys_updated_by>admin</sys_updated_by>
-        <sys_updated_on>2026-12-22 05:12:07</sys_updated_on>
+        <sys_updated_on>2026-12-23 10:55:40</sys_updated_on>
     </sys_script_include>
 </record_update>
