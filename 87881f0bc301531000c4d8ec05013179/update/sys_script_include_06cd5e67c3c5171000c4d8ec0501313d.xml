@@ -1,0 +1,698 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_script_include">
+    <sys_script_include action="INSERT_OR_UPDATE">
+        <access>package_private</access>
+        <active>true</active>
+        <api_name>x_2352569_safebite.SafeBiteComplaintEngine</api_name>
+        <caller_access/>
+        <client_callable>false</client_callable>
+        <description/>
+        <mobile_callable>false</mobile_callable>
+        <name>SafeBiteComplaintEngine</name>
+        <sandbox_callable>false</sandbox_callable>
+        <script><![CDATA[var SafeBiteComplaintEngine = Class.create();
+SafeBiteComplaintEngine.prototype = {
+    initialize: function() {
+        this.TBL_COMPLAINT = 'x_2352569_safebite_complaint';
+        this.TBL_PROBLEM = 'x_2352569_safebite_problem';
+        this.TBL_JURISDICT = 'x_2352569_safebite_jurisdict';
+        this.TBL_OTP = 'x_2352569_safebite_otp';
+    },
+
+    /* =========================
+     * OTP (Sandbox / Demo Mode)
+     * ========================= */
+    _getOtpSecret: function() {
+        return String(gs.getProperty('x_2352569_safebite.otp_secret', 'safebite-sandbox-secret') || '').trim();
+    },
+
+    normalizePhone: function(rawPhone) {
+        return this._normalizePhone(rawPhone);
+    },
+
+    _normalizePhone: function(rawPhone) {
+        var trimmed = String(rawPhone || '').trim();
+        if (trimmed.indexOf('+') === 0) {
+            return '+' + trimmed.replace(/\D/g, '');
+        }
+        var digits = trimmed.replace(/\D/g, '');
+        if (digits.length === 12 && digits.indexOf('91') === 0) {
+            digits = digits.substring(2);
+        }
+        return digits;
+    },
+
+    _maskPhone: function(phoneStr) {
+        var plain = String(phoneStr || '').replace(/\D/g, '');
+        if (plain.length < 4) return '+XXXXXXXXXX';
+        return (String(phoneStr || '').indexOf('+') === 0 ? '+' : '+91-') + 'XXXXXX' + plain.substring(plain.length - 4);
+    },
+
+    _hashOtp: function(code, salt, secret) {
+        var mac = new GlideDigest();
+        var raw = String(salt || '') + ':' + String(code || '') + ':' + String(secret || '');
+        return String(mac.getSHA256Hex(raw) || '');
+    },
+
+    _generateSecureCode: function() {
+        var code = '';
+        for (var i = 0; i < 6; i++) {
+            code += String(GlideSecureRandomUtil.getSecureRandomIntBound(10));
+        }
+        return code;
+    },
+
+    _generateSalt: function() {
+        return String(GlideSecureRandomUtil.getSecureRandomString(32));
+    },
+
+    sendMobileOtp: function(rawPhone) {
+        return this.sendOtp(rawPhone);
+    },
+
+    verifyMobileOtp: function(challengeId, rawPhone, enteredCode) {
+        return this.verifyOtp(challengeId, rawPhone, enteredCode);
+    },
+
+    sendOtp: function(rawPhone) {
+        var secret = this._getOtpSecret();
+        var digits = this._normalizePhone(rawPhone);
+        var plainLen = digits.replace(/\D/g, '').length;
+        if (plainLen < 7 || plainLen > 15) {
+            return { ok: false, error: 'Please enter a valid mobile number.' };
+        }
+
+        var userId = gs.getUserID();
+        var windowStart = new GlideDateTime();
+        windowStart.addSeconds(-600);
+
+        var userCount = new GlideAggregate(this.TBL_OTP);
+        userCount.addQuery('sys_created_by', gs.getUserName());
+        userCount.addQuery('sys_created_on', '>=', windowStart);
+        userCount.addAggregate('COUNT');
+        userCount.query();
+        if (userCount.next() && parseInt(userCount.getAggregate('COUNT'), 10) >= 5) {
+            return { ok: false, error: 'Rate limit exceeded. Please wait 10 minutes before requesting another OTP.' };
+        }
+
+        var oldGr = new GlideRecord(this.TBL_OTP);
+        oldGr.addQuery('phone_number', digits);
+        oldGr.addQuery('user', userId);
+        oldGr.addQuery('verified', false);
+        oldGr.addQuery('expired', false);
+        oldGr.query();
+        while (oldGr.next()) {
+            oldGr.setValue('expired', true);
+            oldGr.update();
+        }
+
+        var code = this._generateSecureCode();
+        var salt = this._generateSalt();
+        var hash = this._hashOtp(code, salt, secret);
+
+        var expiresAt = new GlideDateTime();
+        expiresAt.addSeconds(300);
+
+        var otpGr = new GlideRecord(this.TBL_OTP);
+        otpGr.initialize();
+        otpGr.setValue('phone_number', digits);
+        otpGr.setValue('user', userId);
+        otpGr.setValue('salt', salt);
+        otpGr.setValue('otp_hash', hash);
+        otpGr.setValue('attempts', 0);
+        otpGr.setValue('verified', false);
+        otpGr.setValue('consumed', false);
+        otpGr.setValue('expired', false);
+        otpGr.setValue('expires_at', expiresAt);
+        var challengeId = otpGr.insert();
+
+        gs.info('SafeBite Sandbox OTP for ' + this._maskPhone(digits) + ': ' + code);
+
+        return {
+            ok: true,
+            challengeId: challengeId,
+            maskedPhone: this._maskPhone(digits),
+            demoOtp: code
+        };
+    },
+
+    verifyOtp: function(challengeId, rawPhone, enteredCode) {
+        var secret = this._getOtpSecret();
+        var digits = this._normalizePhone(rawPhone);
+        var plainLen = digits.replace(/\D/g, '').length;
+        var code = String(enteredCode || '').replace(/\D/g, '');
+        if (!challengeId || plainLen < 7 || plainLen > 15 || code.length !== 6) {
+            return { ok: false, error: 'Invalid OTP verification request.' };
+        }
+
+        var otpGr = new GlideRecord(this.TBL_OTP);
+        if (!otpGr.get(challengeId)) {
+            return { ok: false, error: 'OTP challenge not found.' };
+        }
+
+        if (String(otpGr.getValue('user')) !== String(gs.getUserID()) || String(otpGr.getValue('phone_number')) !== digits) {
+            return { ok: false, error: 'OTP challenge does not match your account or phone number.' };
+        }
+        if (String(otpGr.getValue('expired')) === 'true' || String(otpGr.getValue('consumed')) === 'true') {
+            return { ok: false, error: 'OTP has expired or was already used. Please request a new code.' };
+        }
+
+        var now = new GlideDateTime();
+        var exp = new GlideDateTime(otpGr.getValue('expires_at'));
+        if (now.after(exp)) {
+            otpGr.setValue('expired', true);
+            otpGr.update();
+            return { ok: false, error: 'OTP has expired. Please request a new code.' };
+        }
+
+        var attempts = parseInt(otpGr.getValue('attempts'), 10) || 0;
+        if (attempts >= 5) {
+            otpGr.setValue('expired', true);
+            otpGr.update();
+            return { ok: false, error: 'Maximum attempts exceeded. Please request a new OTP.' };
+        }
+
+        var expectedHash = String(otpGr.getValue('otp_hash') || '');
+        var actualHash = this._hashOtp(code, otpGr.getValue('salt'), secret);
+        if (actualHash !== expectedHash) {
+            attempts++;
+            otpGr.setValue('attempts', attempts);
+            if (attempts >= 5) {
+                otpGr.setValue('expired', true);
+            }
+            otpGr.update();
+            var remaining = Math.max(0, 5 - attempts);
+            return { ok: false, error: 'Incorrect OTP. ' + remaining + ' attempts remaining.' };
+        }
+
+        otpGr.setValue('verified', true);
+        otpGr.update();
+
+        return {
+            ok: true,
+            maskedPhone: this._maskPhone(digits)
+        };
+    },
+
+    isMobileVerifiedForUser: function(rawPhone) {
+        var digits = this._normalizePhone(rawPhone);
+        var otpGr = new GlideRecord(this.TBL_OTP);
+        otpGr.addQuery('user', gs.getUserID());
+        otpGr.addQuery('phone_number', digits);
+        otpGr.addQuery('verified', true);
+        otpGr.addQuery('consumed', false);
+        otpGr.addQuery('expired', false);
+        otpGr.orderByDesc('sys_created_on');
+        otpGr.setLimit(1);
+        otpGr.query();
+        if (otpGr.next()) {
+            var now = new GlideDateTime();
+            var exp = new GlideDateTime(otpGr.getValue('expires_at'));
+            if (!now.after(exp)) {
+                return otpGr.getUniqueValue();
+            }
+        }
+        return '';
+    },
+
+    consumeOtp: function(challengeId) {
+        if (!challengeId) return false;
+        var otpGr = new GlideRecord(this.TBL_OTP);
+        if (otpGr.get(challengeId)) {
+            otpGr.setValue('consumed', true);
+            otpGr.update();
+            return true;
+        }
+        return false;
+    },
+
+    consumeVerifiedOtp: function(rawPhone) {
+        var id = this.isMobileVerifiedForUser(rawPhone);
+        return this.consumeOtp(id);
+    },
+
+    /* =========================
+     * MESSAGING & ACCESS
+     * ========================= */
+    appendMessage: function(caseGr, role, senderName, messageText) {
+        if (!caseGr || !caseGr.isValidRecord()) return;
+        var msgs = [];
+        try { msgs = JSON.parse(caseGr.getValue('communication_log') || '[]') || []; } catch (e) {}
+        msgs.push({
+            role: String(role || 'consumer'),
+            sender: String(senderName || 'User'),
+            message: String(messageText || ''),
+            timestamp: new GlideDateTime().getDisplayValue()
+        });
+        caseGr.setValue('communication_log', JSON.stringify(msgs));
+    },
+
+    canOfficerAct: function(caseGr) {
+        if (gs.hasRole('admin')) return true;
+        if (!gs.hasRole('x_2352569_safebite.official')) return false;
+        if (!caseGr || !caseGr.isValidRecord()) return false;
+        var usr = gs.getUser();
+        var myEmail = (usr && usr.getEmail) ? String(usr.getEmail() || '').trim().toLowerCase() : '';
+        var assignedEmail = String(caseGr.getValue('assigned_official_email') || '').trim().toLowerCase();
+        return !assignedEmail || !myEmail || assignedEmail === myEmail;
+    },
+
+    /* =========================
+     * JURISDICTION ROUTING
+     * ========================= */
+    _haversineKm: function(lat1, lon1, lat2, lon2) {
+        var R = 6371.0;
+        var dLat = (lat2 - lat1) * Math.PI / 180.0;
+        var dLon = (lon2 - lon1) * Math.PI / 180.0;
+        var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180.0) * Math.cos(lat2 * Math.PI / 180.0) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+        var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    },
+
+    findJurisdictionOfficial: function(pinCode, city, lat, lon) {
+        var cleanPin = String(pinCode || '').trim();
+        var cleanCity = String(city || '').trim().toLowerCase();
+        var nLat = parseFloat(lat);
+        var nLon = parseFloat(lon);
+
+        var gr = new GlideRecord(this.TBL_JURISDICT);
+        gr.addQuery('active', true);
+
+        if (cleanPin) {
+            var pinGr = new GlideRecord(this.TBL_JURISDICT);
+            pinGr.addQuery('active', true);
+            pinGr.addQuery('pin_code', cleanPin);
+            pinGr.setLimit(1);
+            pinGr.query();
+            if (pinGr.next()) {
+                return {
+                    name: pinGr.getValue('official_name') || 'Jurisdiction Official',
+                    email: String(pinGr.getValue('official_email') || '').trim().toLowerCase()
+                };
+            }
+        }
+
+        var best = null;
+        var bestDist = 35.0;
+        var cityMatch = null;
+        gr.query();
+        while (gr.next()) {
+            var jLat = parseFloat(gr.getValue('latitude'));
+            var jLon = parseFloat(gr.getValue('longitude'));
+            var jCity = String(gr.getValue('city') || '').trim().toLowerCase();
+
+            if (!isNaN(nLat) && !isNaN(nLon) && !isNaN(jLat) && !isNaN(jLon) && nLat !== 0 && jLat !== 0) {
+                var d = this._haversineKm(nLat, nLon, jLat, jLon);
+                if (d <= bestDist) {
+                    bestDist = d;
+                    best = {
+                        name: gr.getValue('official_name') || 'Jurisdiction Official',
+                        email: String(gr.getValue('official_email') || '').trim().toLowerCase()
+                    };
+                }
+            }
+            if (!cityMatch && cleanCity && jCity === cleanCity) {
+                cityMatch = {
+                    name: gr.getValue('official_name') || 'Jurisdiction Official',
+                    email: String(gr.getValue('official_email') || '').trim().toLowerCase()
+                };
+            }
+        }
+
+        if (best) return best;
+        if (cityMatch) return cityMatch;
+
+        return {
+            name: 'Default Food Safety Officer',
+            email: String(gs.getProperty('x_2352569_safebite.default_fso_email', 'fso.foodsafety.india@gmail.com')).trim().toLowerCase()
+        };
+    },
+
+    /* =========================
+     * OFFICER INSPECTION
+     * ========================= */
+    recordOfficerInspection: function(caseGr, outcome, checklist, notes, attachmentId) {
+        if (!caseGr || !caseGr.isValidRecord()) return false;
+
+        var cleanOutcome = String(outcome || '').toLowerCase();
+        var stageMap = {
+            'substantiated': 'violation_confirmed',
+            'inconclusive': 'authority_inspecting',
+            'unsubstantiated': 'unsubstantiated',
+            'malicious': 'fabricated'
+        };
+        var stateMap = {
+            'substantiated': 'completed',
+            'inconclusive': 'work_in_progress',
+            'unsubstantiated': 'completed',
+            'malicious': 'cancelled'
+        };
+
+        caseGr.setValue('verification_stage', stageMap[cleanOutcome] || 'authority_inspecting');
+        caseGr.setValue('state', stateMap[cleanOutcome] || 'work_in_progress');
+        caseGr.setValue('inspection_outcome', cleanOutcome);
+        caseGr.setValue('inspection_notes', String(notes || ''));
+        caseGr.work_notes = 'Officer inspection recorded (' + cleanOutcome + '): ' + String(notes || '');
+        caseGr.update();
+
+        var consumerEmail = String(caseGr.getValue('consumer_email') || '').trim();
+        if (consumerEmail) {
+            gs.eventQueue('x_2352569_safebite.complaint.updated', caseGr, consumerEmail, caseGr.getValue('number'));
+        }
+        return true;
+    },
+
+    /* =========================
+     * AI PHOTO GATE & PRIORITY TRIAGE (ADDITIVE)
+     * ========================= */
+  validateComplaintImage: function(base64Image, mimeType, description) {
+        var apiKey = gs.getProperty('x_2352569_safebite.groq_api_key_secure', '') ||
+                     gs.getProperty('x_2352569_safebite.groq_api_key', '');
+        if (!apiKey) {
+            return { status: 'needs_manual_review', reason: 'AI key not configured', extracted_fssai: '', detected_subject: '' };
+        }
+
+        var cleanB64 = (base64Image || '').replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
+        var safeMime = mimeType || 'image/jpeg';
+        var prompt =
+            'You are a strict food safety evidence validator for Indian FSSAI complaints. ' +
+            'Inspect this image and return ONLY valid JSON with keys: ' +
+            '{"status":"valid|invalid|needs_manual_review","detected_subject":"short phrase","reason":"short user message","extracted_fssai":"14-digit number or empty string"}. ' +
+            'Rules: "valid" ONLY if image shows food, meat/produce, food packaging, label, kitchen, or food vendor/shopfront. ' +
+            '"invalid" if selfie/face, meme, screenshot, blank/dark frame, text-only document, or unrelated object. ' +
+            '"needs_manual_review" if too blurry/dim to be certain. Complaint context: ' + (description || 'Food safety issue');
+
+        try {
+            var rm = new sn_ws.RESTMessageV2();
+            rm.setEndpoint('https://api.groq.com/openai/v1/chat/completions');
+            rm.setHttpMethod('POST');
+            rm.setRequestHeader('Authorization', 'Bearer ' + apiKey);
+            rm.setRequestHeader('Content-Type', 'application/json');
+            rm.setHttpTimeout(15000);
+            rm.setRequestBody(JSON.stringify({
+                model: 'qwen/qwen3.8-27b',
+                temperature: 0.1,
+                max_tokens: 400,
+                response_format: { type: 'json_object' },
+                messages: [{
+                    role: 'user',
+                    content: [
+                        { type: 'text', text: prompt },
+                        { type: 'image_url', image_url: { url: 'data:' + safeMime + ';base64,' + cleanB64 } }
+                    ]
+                }]
+            }));
+
+            var res = rm.execute();
+            var code = res.getStatusCode();
+            if (code !== 200) {
+                gs.warn('SafeBiteComplaintEngine.validateComplaintImage HTTP ' + code + ': ' + res.getBody());
+                return { status: 'needs_manual_review', reason: 'AI validation unavailable (HTTP ' + code + '); flagged for officer review.', extracted_fssai: '', detected_subject: '' };
+            }
+            var body = JSON.parse(res.getBody());
+            var content = String(body.choices[0].message.content || '')
+                .replace(/<think>[\s\S]*?<\/think>/gi, '')
+                .replace(/```json|```/gi, '')
+                .trim();
+            var parsed = JSON.parse(content);
+            var st = parsed.status;
+            if (st !== 'valid' && st !== 'invalid' && st !== 'needs_manual_review') st = 'needs_manual_review';
+            return {
+                status: st,
+                detected_subject: parsed.detected_subject || '',
+                reason: parsed.reason || '',
+                extracted_fssai: (parsed.extracted_fssai || '').replace(/\D/g, '').slice(0, 14)
+            };
+        } catch (e) {
+            gs.warn('SafeBiteComplaintEngine.validateComplaintImage error: ' + e.message);
+            return { status: 'needs_manual_review', reason: 'Validation timed out; flagged for officer review.', extracted_fssai: '', detected_subject: '' };
+        }
+    },
+
+    classifyPriority: function(description, shortDescription) {
+        var text = ((shortDescription || '') + ' ' + (description || '')).toLowerCase();
+
+        var p1Terms = [
+            'food poisoning', 'hospitalized', 'hospitalised', 'vomiting', 'diarrhea', 'diarrhoea',
+            'outbreak', 'rotten meat', 'rotten chicken', 'rotten fish', 'maggots', 'worms',
+            'dead insect', 'cockroach', 'rat', 'lizard', 'chemical smell', 'severe illness', 'unconscious'
+        ];
+        for (var i = 0; i < p1Terms.length; i++) {
+            if (text.indexOf(p1Terms[i]) > -1) {
+                return { priority: '1', reason: 'Critical keyword match: "' + p1Terms[i] + '"' };
+            }
+        }
+
+        var p2Terms = [
+            'foul smell', 'bad smell', 'bad odor', 'stinking', 'spoiled', 'rotten',
+            'stale non-veg', 'stale meat', 'stale chicken', 'fungus', 'mold', 'mould',
+            'adulterated', 'adulteration', 'unhygienic', 'dirty kitchen', 'expired milk', 'expired meat'
+        ];
+        for (var j = 0; j < p2Terms.length; j++) {
+            if (text.indexOf(p2Terms[j]) > -1) {
+                return { priority: '2', reason: 'High-severity keyword match: "' + p2Terms[j] + '"' };
+            }
+        }
+
+        var apiKey = gs.getProperty('x_2352569_safebite.groq_api_key_secure', '') ||
+                     gs.getProperty('x_2352569_safebite.groq_api_key', '');
+        if (apiKey && text.trim().length > 10) {
+            try {
+                var rm = new sn_ws.RESTMessageV2();
+                rm.setEndpoint('https://api.groq.com/openai/v1/chat/completions');
+                rm.setHttpMethod('POST');
+                rm.setRequestHeader('Authorization', 'Bearer ' + apiKey);
+                rm.setRequestHeader('Content-Type', 'application/json');
+                rm.setHttpTimeout(8000);
+                rm.setRequestBody(JSON.stringify({
+                    model: 'openai/gpt-oss-20b',
+                    temperature: 0,
+                    max_tokens: 150,
+                    response_format: { type: 'json_object' },
+                    messages: [
+                        {
+                            role: 'system',
+                            content: 'Classify Indian food safety complaint urgency. Return ONLY JSON: {"priority":"1"|"2"|"3","reason":"short reason"}. ' +
+                                     '1=Critical (illness, poisoning, rotten meat, pests, outbreak), 2=High (foul smell, spoiled food, adulteration, unhygienic non-veg), 3=Moderate (expired pack, labeling, packaging, minor quality).'
+                        },
+                        { role: 'user', content: text }
+                    ]
+                }));
+                var res = rm.execute();
+                if (res.getStatusCode() === 200) {
+                    var content = String(JSON.parse(res.getBody()).choices[0].message.content || '')
+                        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+                        .replace(/```json|```/gi, '')
+                        .trim();
+                    var parsed = JSON.parse(content);
+                    if (parsed.priority === '1' || parsed.priority === '2' || parsed.priority === '3') {
+                        return { priority: parsed.priority, reason: 'AI triage: ' + (parsed.reason || 'Assessed severity') };
+                    }
+                } else {
+                    gs.warn('SafeBiteComplaintEngine.classifyPriority HTTP ' + res.getStatusCode() + ': ' + res.getBody());
+                }
+            } catch (e) {
+                gs.warn('SafeBiteComplaintEngine.classifyPriority AI fallback failed: ' + e.message);
+            }
+        }
+
+        return { priority: '3', reason: 'Default triage (Moderate)' };
+    },
+
+    computeSlaTargets: function(priority) {
+        var ackMinutes = { '1': 10, '2': 30, '3': 120 };
+        var resHours   = { '1': 2,  '2': 6,  '3': 24 };
+        var p = (priority === '1' || priority === '2') ? priority : '3';
+
+        var ackDue = new GlideDateTime();
+        ackDue.addSeconds(ackMinutes[p] * 60);
+
+        var resDue = new GlideDateTime();
+        resDue.addSeconds(resHours[p] * 3600);
+
+        return {
+            sla_due: ackDue.getValue(),
+            resolution_sla_due: resDue.getValue()
+        };
+    },
+
+    CLUSTER_RADIUS_KM: 5,
+    STOPWORDS: { the: 1, and: 1, was: 1, were: 1, this: 1, that: 1, with: 1, from: 1, for: 1, are: 1, has: 1, have: 1, had: 1, food: 1, very: 1, there: 1, their: 1, our: 1, not: 1 },
+
+    _keywords: function(text) {
+        var words = String(text || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/);
+        var seen = {}, out = [];
+        for (var i = 0; i < words.length; i++) {
+            var w = words[i];
+            if (w.length >= 3 && !this.STOPWORDS.hasOwnProperty(w) && !seen.hasOwnProperty(w)) {
+                seen[w] = true;
+                out.push(w);
+            }
+        }
+        return out;
+    },
+
+    _shared: function(a, b) {
+        var n = 0;
+        for (var i = 0; i < a.length; i++) {
+            if (b.indexOf(a[i]) > -1) n++;
+        }
+        return n;
+    },
+
+    _hamming: function(a, b) {
+        if (!a || !b || a.length !== b.length) return 64;
+        var dist = 0;
+        for (var i = 0; i < a.length; i++) {
+            var x = parseInt(a.charAt(i), 16) ^ parseInt(b.charAt(i), 16);
+            while (x > 0) { dist += x & 1; x >>= 1; }
+        }
+        return dist;
+    },
+
+    _isNear: function(a, b) {
+        var la1 = parseFloat(a.getValue('latitude')), lo1 = parseFloat(a.getValue('longitude'));
+        var la2 = parseFloat(b.getValue('latitude')), lo2 = parseFloat(b.getValue('longitude'));
+        if (!la1 || !lo1 || !la2 || !lo2) return false;
+        return this._haversineKm(la1, lo1, la2, lo2) <= this.CLUSTER_RADIUS_KM;
+    },
+
+    /* Flags reused photos and shared devices or phone numbers (last 30 days) */
+    evaluateTrustAndCoordination: function(gr) {
+        var me = gs.getUserName();
+        var hash = gr.getValue('image_dhash') || '';
+        var device = gr.getValue('device_fingerprint') || '';
+        var phone = gr.getValue('consumer_phone') || '';
+        var reused = false, sharedDevice = false, sharedPhone = false;
+
+        var old = new GlideRecord(this.TBL_COMPLAINT);
+        old.addQuery('sys_created_on', '>=', gs.daysAgoStart(30));
+        old.query();
+        while (old.next()) {
+            var other = old.getValue('sys_created_by') !== me;
+            if (this._hamming(hash, old.getValue('image_dhash') || '') <= 6) reused = true;
+            if (other && device && old.getValue('device_fingerprint') === device) sharedDevice = true;
+            if (other && phone && old.getValue('consumer_phone') === phone) sharedPhone = true;
+        }
+
+        var score = 0, flags = [];
+        if (reused) { score += 35; flags.push('Photo closely matches an earlier complaint.'); }
+        if (sharedDevice) { score += 30; flags.push('Same device used by more than one account.'); }
+        if (sharedPhone) { score += 35; flags.push('Same mobile number used by more than one account.'); }
+
+        gr.setValue('trust_risk_score', Math.min(score, 100));
+        gr.setValue('trust_risk_level', score >= 55 ? 'high' : (score >= 25 ? 'medium' : 'low'));
+        gr.setValue('coordination_flags', JSON.stringify(flags));
+        gr.setValue('verification_stage', 'digitally_verified');
+    },
+
+    /* PIN match first, then the nearest officer within 35 km */
+    assignJurisdiction: function(gr) {
+        var pin = String(gr.getValue('pin_code') || '');
+        var lat = parseFloat(gr.getValue('latitude')), lon = parseFloat(gr.getValue('longitude'));
+        var bestId = '', bestName = '', bestEmail = '', bestDist = 35;
+
+        var j = new GlideRecord(this.TBL_JURISDICT);
+        j.query();
+        while (j.next()) {
+            var pins = String(j.getValue('pin_codes') || '').split(/[\s,;]+/);
+            var pinHit = pin && pins.indexOf(pin) > -1;
+            var jLat = parseFloat(j.getValue('latitude')), jLon = parseFloat(j.getValue('longitude'));
+            var dist = (lat && lon && jLat && jLon) ? this._haversineKm(lat, lon, jLat, jLon) : 9999;
+            if (pinHit || dist <= bestDist) {
+                bestId = j.getUniqueValue();
+                bestName = j.getValue('official_name');
+                bestEmail = j.getValue('official_email');
+                bestDist = dist;
+                if (pinHit) break;
+            }
+        }
+
+        if (bestId) {
+            gr.setValue('jurisdiction', bestId);
+            gr.setValue('assigned_official_name', bestName);
+            gr.setValue('assigned_official_email', bestEmail);
+        }
+        // No match: the business rule applies the default officer
+    },
+
+    _higherOfficerEmail: function(gr) {
+        var j = new GlideRecord(this.TBL_JURISDICT);
+        var id = gr.getValue('jurisdiction');
+        if (id && j.get(id) && j.getValue('higher_official_email')) {
+            return j.getValue('higher_official_email');
+        }
+        return gr.getValue('assigned_official_email');
+    },
+
+    /* Same category, within 5 km, 2+ shared words, reported by another user */
+    evaluateProblemCluster: function(gr) {
+        var words = this._keywords(gr.getValue('product_or_vendor') + ' ' + gr.getValue('short_description'));
+        gr.setValue('keywords', words.join(','));
+
+        var prb = new GlideRecord(this.TBL_PROBLEM);
+        prb.addQuery('category', gr.getValue('category'));
+        prb.addQuery('state', 'NOT IN', 'completed,cancelled');
+        prb.query();
+        while (prb.next()) {
+            if (this._isNear(gr, prb) && this._shared(words, this._keywords(prb.getValue('keywords'))) >= 2) {
+                gr.setValue('problem', prb.getUniqueValue());
+                prb.setValue('incident_count', (parseInt(prb.getValue('incident_count'), 10) || 1) + 1);
+                prb.update();
+                return prb.getUniqueValue();
+            }
+        }
+
+        var peer = new GlideRecord(this.TBL_COMPLAINT);
+        peer.addQuery('category', gr.getValue('category'));
+        peer.addQuery('sys_created_by', '!=', gs.getUserName());
+        peer.addQuery('state', 'NOT IN', 'completed,cancelled');
+        peer.addNullQuery('problem');
+        peer.query();
+        while (peer.next()) {
+            if (!this._isNear(gr, peer) || this._shared(words, this._keywords(peer.getValue('keywords'))) < 2) continue;
+
+            var p = new GlideRecord(this.TBL_PROBLEM);
+            p.initialize();
+            p.setValue('short_description', gr.getValue('category') + ' concerns in ' + (gr.getValue('city') || gr.getValue('pin_code')));
+            p.setValue('category', gr.getValue('category'));
+            p.setValue('keywords', words.join(','));
+            p.setValue('state', 'assess');
+            p.setValue('hotspot_status', 'reported_concern');
+            p.setValue('priority', '2');
+            p.setValue('incident_count', 2);
+            p.setValue('radius_km', this.CLUSTER_RADIUS_KM);
+            p.setValue('city', gr.getValue('city'));
+            p.setValue('pin_code', gr.getValue('pin_code'));
+            p.setValue('latitude', gr.getValue('latitude'));
+            p.setValue('longitude', gr.getValue('longitude'));
+            p.setValue('jurisdiction', gr.getValue('jurisdiction'));
+            p.setValue('assigned_official_email', this._higherOfficerEmail(gr));
+            var id = p.insert();
+            if (!id) return '';
+
+            peer.setValue('problem', id);
+            peer.update();
+            gr.setValue('problem', id);
+            return id;
+        }
+        return '';
+    },
+
+    type: 'SafeBiteComplaintEngine'
+};]]></script>
+        <sys_class_name>sys_script_include</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-15 10:55:24</sys_created_on>
+        <sys_id>06cd5e67c3c5171000c4d8ec0501313d</sys_id>
+        <sys_mod_count>9</sys_mod_count>
+        <sys_name>SafeBiteComplaintEngine</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy>read</sys_policy>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_script_include_06cd5e67c3c5171000c4d8ec0501313d</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-23 10:55:40</sys_updated_on>
+    </sys_script_include>
+</record_update>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="1d4bc64effa14f479364ef72879ad2d8" label="Product Analysis Log" name="x_2352569_safebite_prod_analys" type="collection">
+        <element label="AI Analysis JSON" max_length="8000" name="ai_analysis_json" type="string"/>
+        <element choice="1" label="Source Type" max_length="40" name="source_type" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Name" sequence="0" value="name"/>
+                <element inactive_on_update="false" label="Barcode" sequence="1" value="barcode"/>
+                <element inactive_on_update="false" label="Image" sequence="2" value="image"/>
+            </choice>
+        </element>
+        <element default="javascript:global.getNextObjNumberPadded();" display="true" label="Number" max_length="40" name="number" read_only="true" read_only_option="instance_configured" type="string"/>
+        <element label="Brand" max_length="150" name="brand" type="string"/>
+        <element label="Nutri-Score" max_length="10" name="nutri_score" type="string"/>
+        <element label="Product Name" max_length="200" name="product_name" type="string"/>
+        <element label="Barcode" max_length="40" name="barcode" type="string"/>
+        <element label="Ingredients Raw" max_length="4000" name="ingredients_raw" type="string"/>
+    </element>
+</database>

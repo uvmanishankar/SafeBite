@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="0a1b3a47b1ac42ee931a0c27c70332c6" label="Safety Hotspot" name="x_2352569_safebite_hotspot" type="collection">
+        <element label="State" max_length="100" name="state" type="string"/>
+        <element label="Longitude" max_length="15" name="longitude" type="decimal"/>
+        <element default="1" label="Incident Count" max_length="0" name="incident_count" type="integer"/>
+        <element choice="1" label="Risk Level" max_length="40" name="risk_level" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Critical" sequence="3" value="critical"/>
+                <element inactive_on_update="false" label="High" sequence="2" value="high"/>
+                <element inactive_on_update="false" label="Medium" sequence="1" value="medium"/>
+                <element inactive_on_update="false" label="Low" sequence="0" value="low"/>
+            </choice>
+        </element>
+        <element label="Primary Reason" max_length="500" name="primary_reason" type="string"/>
+        <element display="true" label="City District" max_length="100" name="city_district" type="string"/>
+        <element choice="1" label="Data Source" max_length="40" name="data_source" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Combined" sequence="2" value="combined"/>
+                <element inactive_on_update="false" label="Complaints" sequence="0" value="complaints"/>
+                <element inactive_on_update="false" label="News" sequence="1" value="news"/>
+            </choice>
+        </element>
+        <element label="Latitude" max_length="15" name="latitude" type="decimal"/>
+    </element>
+</database>

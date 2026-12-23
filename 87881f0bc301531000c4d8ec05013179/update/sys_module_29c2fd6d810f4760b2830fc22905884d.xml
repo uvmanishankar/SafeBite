@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update table="sys_module">
+    <sys_module action="INSERT_OR_UPDATE">
+        <content><![CDATA[{
+  "name": "x-2352569-safe-bite",
+  "version": "1.0.0",
+  "description": "AI-powered food ingredient analyzer, adulteration testing guide, safety alerts, and FSSAI complaint hotspot tracker.",
+  "license": "UNLICENSED",
+  "imports": {
+    "#now:*": "./@types/servicenow/fluent/*/index.js"
+  },
+  "scripts": {
+    "build": "now-sdk build",
+    "deploy": "now-sdk install",
+    "transform": "now-sdk transform",
+    "types": "now-sdk dependencies"
+  },
+  "devDependencies": {
+    "@servicenow/sdk": "4.15.0",
+    "@servicenow/glide": "27.0.5"
+  }
+}]]></content>
+        <external_source>false</external_source>
+        <path>x_2352569_safebite/x-2352569-safe-bite/1.0.0/package.json</path>
+        <sys_class_name>sys_module</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-17 09:44:54</sys_created_on>
+        <sys_id>29c2fd6d810f4760b2830fc22905884d</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_name>x_2352569_safebite/x-2352569-safe-bite/1.0.0/package.json</sys_name>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sys_module_29c2fd6d810f4760b2830fc22905884d</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-17 09:44:54</sys_updated_on>
+    </sys_module>
+</record_update>

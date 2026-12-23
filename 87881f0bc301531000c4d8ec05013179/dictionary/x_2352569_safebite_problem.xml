@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element db_object_id="9eaa212333dd452c833a7582842d2e2b" label="SafeBite Problem" name="x_2352569_safebite_problem" type="collection">
+        <element choice="3" default="new" label="State" max_length="40" name="state" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="New" sequence="0" value="new"/>
+                <element inactive_on_update="false" label="Completed" sequence="4" value="completed"/>
+                <element inactive_on_update="false" label="Work in Progress" sequence="2" value="work_in_progress"/>
+                <element inactive_on_update="false" label="On Hold" sequence="3" value="on_hold"/>
+                <element inactive_on_update="false" label="Cancelled" sequence="5" value="cancelled"/>
+                <element inactive_on_update="false" label="Assess" sequence="1" value="assess"/>
+            </choice>
+        </element>
+        <element choice="3" default="reported_concern" label="Hotspot Status" max_length="40" name="hotspot_status" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Verified Hotspot" sequence="2" value="verified_hotspot"/>
+                <element inactive_on_update="false" label="Reported Concern" sequence="0" value="reported_concern"/>
+                <element inactive_on_update="false" label="Inspection in Progress" sequence="1" value="inspection_in_progress"/>
+            </choice>
+        </element>
+        <element label="Longitude" max_length="15" name="longitude" type="decimal"/>
+        <element default="0" label="Incident Count" max_length="0" name="incident_count" type="integer"/>
+        <element default="javascript:global.getNextObjNumberPadded();" display="true" label="Number" max_length="40" name="number" read_only="true" read_only_option="instance_configured" type="string"/>
+        <element label="City" max_length="80" name="city" type="string"/>
+        <element default="0" label="Confirmed Violation Count" max_length="0" name="confirmed_violation_count" type="integer"/>
+        <element label="Latitude" max_length="15" name="latitude" type="decimal"/>
+        <element default="5" label="Radius (km)" max_length="15" name="radius_km" type="decimal"/>
+        <element choice="1" label="Priority" max_length="40" name="priority" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="High" sequence="1" value="2"/>
+                <element inactive_on_update="false" label="Critical - Outbreak" sequence="0" value="1"/>
+                <element inactive_on_update="false" label="Moderate" sequence="2" value="3"/>
+            </choice>
+        </element>
+        <element label="Jurisdiction" max_length="32" name="jurisdiction" reference="x_2352569_safebite_jurisdict" type="reference"/>
+        <element label="Category" max_length="80" name="category" type="string"/>
+        <element label="Short Description" max_length="200" name="short_description" type="string"/>
+        <element label="Root Cause Notes" max_length="4000" name="root_cause_notes" type="journal_input"/>
+        <element label="Pin Code" max_length="20" name="pin_code" type="string"/>
+        <element label="Assigned Official Email" max_length="120" name="assigned_official_email" type="string"/>
+        <element label="Resolution Summary" max_length="4000" name="resolution_summary" type="string"/>
+        <element label="Keywords" max_length="500" name="keywords" type="string"/>
+        <index name="index">
+            <element name="jurisdiction"/>
+        </index>
+    </element>
+</database>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?><database>
+    <element attributes="enforce_dot_walk_cross_scope_access=true" db_object_id="a0a04ace403e42528e4f8ef35b7f4276" label="Food Safety Alert" name="x_2352569_safebite_food_alert" type="collection">
+        <element label="State" max_length="100" name="state" type="string"/>
+        <element label="AI Summary" max_length="2000" name="ai_summary" type="string"/>
+        <element label="Published Date" max_length="40" name="published_date" type="glide_date_time"/>
+        <element label="Source URL" max_length="500" name="source_url" type="url"/>
+        <element choice="1" label="Severity" max_length="40" name="severity" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Critical" sequence="3" value="critical"/>
+                <element inactive_on_update="false" label="Medium" sequence="1" value="medium"/>
+                <element inactive_on_update="false" label="Low" sequence="0" value="low"/>
+                <element inactive_on_update="false" label="High" sequence="2" value="high"/>
+            </choice>
+        </element>
+        <element choice="1" label="Alert Type" max_length="40" name="alert_type" type="choice">
+            <choice>
+                <element inactive_on_update="false" label="Regulatory" sequence="2" value="regulatory"/>
+                <element inactive_on_update="false" label="Contamination" sequence="0" value="contamination"/>
+                <element inactive_on_update="false" label="Recall" sequence="1" value="recall"/>
+            </choice>
+        </element>
+        <element label="City" max_length="100" name="city" type="string"/>
+        <element display="true" label="Title" max_length="250" name="title" type="string"/>
+    </element>
+</database>

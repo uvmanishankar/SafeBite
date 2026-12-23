@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><record_update sys_domain="global" table="sysevent_email_action">
+    <sysevent_email_action action="INSERT_OR_UPDATE">
+        <action_insert>false</action_insert>
+        <action_update>false</action_update>
+        <active>true</active>
+        <advanced_condition/>
+        <affected_field_on_event/>
+        <category display_value="Uncategorized" name="Uncategorized">c97d83137f4432005f58108c3ffa917a</category>
+        <collection>x_2352569_safebite_complaint</collection>
+        <condition/>
+        <content_type>text/html</content_type>
+        <default_digest>false</default_digest>
+        <default_interval/>
+        <description/>
+        <digest_from/>
+        <digest_html/>
+        <digest_reply_to/>
+        <digest_separator_html><![CDATA[<p>&nbsp;</p>
+<hr>
+<p>&nbsp;</p>]]></digest_separator_html>
+        <digest_separator_text><![CDATA[\n--------------------------------------------------------------------------------\n]]></digest_separator_text>
+        <digest_subject/>
+        <digest_template/>
+        <digest_text/>
+        <digest_type>single</digest_type>
+        <digestable>false</digestable>
+        <enable_dynamic_translation>false</enable_dynamic_translation>
+        <event_name>x_2352569_safebite.complaint.escalated</event_name>
+        <event_parm_1>true</event_parm_1>
+        <event_parm_2>false</event_parm_2>
+        <exclude_delegates>false</exclude_delegates>
+        <force_delivery>false</force_delivery>
+        <from/>
+        <generation_type>event</generation_type>
+        <importance/>
+        <include_attachments>false</include_attachments>
+        <item>event.parm1</item>
+        <item_table/>
+        <mandatory>false</mandatory>
+        <message/>
+        <message_html><![CDATA[<div style="font-family: Arial, sans-serif; color: #18202c; max-width: 600px; border: 2px solid #CBD5E1; border-top: 5px solid #B91C1C; border-radius: 6px; padding: 20px;">
+<h2 style="margin: 0 0 8px; color: #b91c1c;">Food Safety SLA Escalation Alert (${event.parm2})</h2>
+<p style="margin: 0 0 16px; font-size: 14px; color: #475569;">Complaint <strong>${number}</strong> has been escalated and requires immediate Food Safety Officer intervention.</p>
+<table style="width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 16px;">
+<tbody>
+<tr>
+<td style="padding: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; font-weight: bold; width: 35%;">Vendor / Product</td>
+<td style="padding: 8px; border: 1px solid #E2E8F0;">${product_or_vendor}</td>
+</tr>
+<tr>
+<td style="padding: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; font-weight: bold;">Priority</td>
+<td style="padding: 8px; border: 1px solid #E2E8F0;">${priority}</td>
+</tr>
+<tr>
+<td style="padding: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; font-weight: bold;">City / Zone</td>
+<td style="padding: 8px; border: 1px solid #E2E8F0;">${city}</td>
+</tr>
+<tr>
+<td style="padding: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; font-weight: bold;">SLA Due</td>
+<td style="padding: 8px; border: 1px solid #E2E8F0;">${sla_due}</td>
+</tr>
+<tr>
+<td style="padding: 8px; border: 1px solid #E2E8F0; background: #F8FAFC; font-weight: bold;">Triage / Audit Notes</td>
+<td style="padding: 8px; border: 1px solid #E2E8F0;">${ai_triage_notes}</td>
+</tr>
+</tbody>
+</table>
+<p style="margin: 0;"><a style="display: inline-block; background: #3730A3; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 5px; font-weight: bold; font-size: 13px;" href="https://dev520161.service-now.com/safebite?id=safebite_ops_command"> Open Officer Command Center </a></p>
+</div>]]></message_html>
+        <message_list/>
+        <message_text/>
+        <name>DFSO SLA Breach &amp; Escalation Alert</name>
+        <omit_watermark>false</omit_watermark>
+        <order>100</order>
+        <push_message_only>false</push_message_only>
+        <recipient_fields/>
+        <recipient_groups/>
+        <recipient_users/>
+        <reply_to/>
+        <send_self>true</send_self>
+        <sms_alternate/>
+        <style/>
+        <subject>[URGENT - SLA ESCALATION ${event.parm2}] ${number} - ${product_or_vendor} (${city})</subject>
+        <subscribable>false</subscribable>
+        <sys_class_name>sysevent_email_action</sys_class_name>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-20 17:35:38</sys_created_on>
+        <sys_domain>global</sys_domain>
+        <sys_domain_path>/</sys_domain_path>
+        <sys_id>69596dd1c3dd135000c4d8ec050131af</sys_id>
+        <sys_mod_count>4</sys_mod_count>
+        <sys_name>DFSO SLA Breach &amp; Escalation Alert</sys_name>
+        <sys_overrides/>
+        <sys_package display_value="SafeBite" source="x_2352569_safebite">87881f0bc301531000c4d8ec05013179</sys_package>
+        <sys_policy/>
+        <sys_scope display_value="SafeBite">87881f0bc301531000c4d8ec05013179</sys_scope>
+        <sys_update_name>sysevent_email_action_69596dd1c3dd135000c4d8ec050131af</sys_update_name>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-22 05:29:47</sys_updated_on>
+        <sys_version>2</sys_version>
+        <template display_value="Unsubscribe and Preferences">7ed0481f3b0b2200c869c2c703efc487</template>
+        <type>email</type>
+        <weight>0</weight>
+    </sysevent_email_action>
+    <sys_es_latest_script action="INSERT_OR_UPDATE">
+        <id>69596dd1c3dd135000c4d8ec050131af</id>
+        <sys_created_by>admin</sys_created_by>
+        <sys_created_on>2026-12-20 17:36:59</sys_created_on>
+        <sys_id>c5e921d1c3dd135000c4d8ec05013102</sys_id>
+        <sys_mod_count>0</sys_mod_count>
+        <sys_updated_by>admin</sys_updated_by>
+        <sys_updated_on>2026-12-20 17:36:59</sys_updated_on>
+        <table>sysevent_email_action</table>
+        <use_es_latest>true</use_es_latest>
+    </sys_es_latest_script>
+</record_update>
